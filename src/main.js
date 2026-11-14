@@ -1845,7 +1845,7 @@ function renderContactView() {
           </div>
           <div class="cx-card">
             <span class="cx-ico">${ICONS.mail}</span>
-            <div><h4>Email Us</h4><p>${COMPANY_INFO.emails.map(e => `<a href="mailto:${e}">${e}</a>`).join('<br>')}</p></div>
+            <div><h4>Email Us</h4><p>${[...COMPANY_INFO.emails].sort((a, b) => (b.startsWith('pbmtllc') ? 1 : 0) - (a.startsWith('pbmtllc') ? 1 : 0)).map(e => `<a href="mailto:${e}">${e}</a>`).join('<br>')}</p></div>
           </div>
           <div class="cx-card">
             <span class="cx-ico">${ICONS.phone}</span>
