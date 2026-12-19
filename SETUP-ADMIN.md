@@ -33,7 +33,8 @@ Re-running updates rows instead of duplicating them. Photos stay at their curren
 Tracking uses the Google tag created by Analytics (Admin → Data streams → your stream → Configure tag settings → the `GTM-…` ID). Put that ID in `VITE_GTM_ID`. (A plain `G-…` ID in `VITE_GA_MEASUREMENT_ID` also works if you do not use the Google tag container.)
 - Tracking only starts after a visitor accepts the cookie banner.
 - Events sent: `product_view`, `add_to_cart`, `enquiry_whatsapp`, `enquiry_email`, `contact_click`, `search`. The first page view and page changes are reported automatically by Analytics.
-- The admin dashboard shows catalogue stats and a button that opens Google Analytics for the visitor numbers. (Embedding the numbers needs a service account added as Viewer on the property; that was not possible for this property, so the dashboard links out instead.)
+- The admin dashboard shows catalogue stats, and (for admins) live Google Analytics numbers: visitors, sessions, page views, top pages, traffic sources and enquiry events.
+- Live numbers need two Vercel variables (server only, never `VITE_`): `GA4_PROPERTY_ID` (568158318) and `GA4_SERVICE_ACCOUNT_JSON` (the full contents of the service-account key file). The service account must be a Viewer on the property. If the Analytics "Add user" form rejects it with "doesn't match a Google Account", add it through Google's Admin API Explorer (`properties.accessBindings.create`, parent `properties/<id>`, user = the service-account email, role `predefinedRoles/viewer`). Without these variables the dashboard simply shows buttons that open Google Analytics.
 
 ## 5. Run / deploy
 ```bash
