@@ -1,5 +1,7 @@
 import { COMPANY_INFO, CATEGORIES, PRODUCTS } from './data/products.js';
 import { SITE_URL, FAQS, getRouteSeo, getJsonLd } from './data/seo.js';
+import { loadRemoteCatalog } from './data/remote.js';
+import { initAnalytics, track, pageView } from './analytics.js';
 
 // Web3Forms public access key (safe to ship in client code); mail goes to the address registered with it.
 const WEB3FORMS_KEY = import.meta.env.VITE_WEB3FORMS_KEY || 'a289feef-6c08-4bd5-927b-f353cf445e39';
@@ -177,13 +179,23 @@ function saveCart() {
 window.addToCartById = function(productId, quantity = 1) {
   const product = PRODUCTS.find(p => p.id === productId);
   if (!product) return;
-  const existing = state.cart.find(item => item.id === product.id);
+  // Products with variations: the card's dropdown picks one; each variation is its own cart line.
+  let cartId = product.id, item = { ...product };
+  if (product.variants && product.variants.length) {
+    const sel = document.getElementById('var-' + product.id);
+    const v = product.variants.find(x => x.name === (sel && sel.value));
+    if (!v) { showToast('Please choose an option first'); return; }
+    cartId = `${product.id}::${v.name}`;
+    item = { ...product, id: cartId, name: `${product.name} - ${v.name}`, image: v.image || product.image };
+  }
+  const existing = state.cart.find(i => i.id === cartId);
   if (existing) {
-    showToast(`"${product.name}" is already in your Cart!`);
+    showToast(`"${item.name}" is already in your Cart!`);
   } else {
-    state.cart.push({ ...product, qty: 1, note: '' });
+    state.cart.push({ ...item, qty: 1, note: '' });
     saveCart();
-    showToast(`Added "${product.name}" to your Cart!`);
+    track('add_to_cart', { item_id: product.id, item_name: item.name });
+    showToast(`Added "${item.name}" to your Cart!`);
     renderApp();
   }
 };
@@ -323,6 +335,7 @@ window.handleSendCartOrderEmail = async function(e) {
   };
 
   const sent = await sendNotification(payload);
+  if (sent) track('enquiry_email', { items: state.cart.length });
   if (sent) {
     showToast('Order sent! Our sales team will get back to you shortly.');
     state.cart = [];
@@ -565,7 +578,9 @@ window.navigateTo = function(view, catSlug = null) {
   const started = Date.now();
   showPageLoader().then(() => {
     window.history.pushState({ view, catSlug }, '', targetPath);
+    state.subFilter = null;
     syncRouteFromPath();
+    pageView(targetPath);
     return waitForPageImages();
   }).then(() => {
     const wait = Math.max(0, 900 - (Date.now() - started));
@@ -1275,6 +1290,8 @@ function renderProductCard(p) {
       <div class="product-card-body">
         <h4 class="product-card-title">${p.name}</h4>
         <p class="product-card-spec">${p.spec || '&nbsp;'}</p>
+        ${p.variants && p.variants.length ? `<select id="var-${p.id}" class="product-variant-select" aria-label="Choose option" style="width:100%;margin:0 0 10px;padding:8px;border:1px solid var(--color-border);border-radius:6px;font:inherit">
+          ${p.variants.map(v => `<option value="${String(v.name).replace(/"/g, '&quot;')}">${v.name}${v.availability === 'out_of_stock' ? ' (out of stock)' : v.availability === 'on_request' ? ' (on request)' : ''}</option>`).join('')}</select>` : ''}
         <div class="product-card-footer">
           <button onclick="addToCartById('${p.id}')" class="product-add-btn">
             + Add to Cart
@@ -1285,11 +1302,17 @@ function renderProductCard(p) {
   `;
 }
 
+window.setSubFilter = function(id) { state.subFilter = id; renderApp(); };
+
 // CATEGORY LANDING VIEW (/category/:slug)
 function renderCategoryView() {
   if (!state.selectedCategory) return renderCategoriesView();
   const cat = state.selectedCategory;
-  const catProducts = PRODUCTS.filter(p => p.catId === cat.id);
+  const subs = cat.subs || [];
+  const subFilter = subs.some(x => x.id === state.subFilter) ? state.subFilter : null;
+  const catProducts = PRODUCTS.filter(p => p.catId === cat.id && (!subFilter || p.subId === subFilter));
+  const subChips = subs.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 var(--space-6)">
+    ${[{ id: null, name: 'All' }, ...subs].map(x => `<button type="button" onclick="setSubFilter(${x.id ? `'${x.id}'` : 'null'})" class="btn ${x.id === subFilter ? 'btn-primary' : ''}" style="padding:6px 14px;border-radius:20px;border:1px solid var(--color-border)">${x.name}</button>`).join('')}</div>` : '';
 
   return `
     <div class="category-detail-wrapper">
@@ -1319,6 +1342,7 @@ function renderCategoryView() {
           <div class="category-products-header" style="margin-bottom: var(--space-6);">
             <h2 class="section-title" style="font-size: 26px;">Available Products</h2>
           </div>
+          ${subChips}
           <div class="product-grid">
             ${catProducts.length > 0 ? catProducts.map(p => renderProductCard(p)).join('') : `
               <div style="grid-column: 1 / -1; text-align: center; padding: 48px; background: var(--color-surface); border-radius: var(--radius-lg); border: 1px solid var(--color-border);">
@@ -2050,6 +2074,7 @@ window.goToProduct = function(productId) {
   const product = PRODUCTS.find(p => p.id === productId);
   const cat = product && CATEGORIES.find(c => c.id === product.catId);
   if (!cat) return;
+  track('product_view', { item_id: productId, item_name: product.name });
   state.pendingProduct = productId;
   state.searchModalOpen = false;
   state.searchQuery = '';
@@ -2089,8 +2114,11 @@ window.closeSearchModal = function() {
   renderApp();
 };
 
+let searchTrackTimer;
 window.onSearchInput = function(val) {
   state.searchQuery = val;
+  clearTimeout(searchTrackTimer);
+  if (val.trim().length >= 3) searchTrackTimer = setTimeout(() => track('search', { search_term: val.trim().slice(0, 60) }), 1200);
   renderApp();
   const input = document.getElementById('search-input-field');
   if (input) {
@@ -2395,7 +2423,15 @@ function initSwipers() {
 }
 
 // Initial Boot & PushState History Router Event Listeners
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  // Use the live catalogue from /admin when reachable (max 3s wait); otherwise the bundled one.
+  try {
+    await Promise.race([
+      import('./lib/supabase.js').then(m => loadRemoteCatalog(m.supabase, CATEGORIES, PRODUCTS)),
+      new Promise(r => setTimeout(r, 3000))
+    ]);
+  } catch (err) { /* keep static catalogue */ }
+  initAnalytics();
   syncRouteFromPath();
   window.addEventListener('popstate', syncRouteFromPath);
 });

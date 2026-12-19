@@ -17,3 +17,8 @@ npm-debug.log*
 
 # Original uncompressed images (kept locally as backup, not deployed)
 image-backups/
+
+# Local secrets (service-role / GA4 keys)
+.env.local
+.env.*.local
+.vercel

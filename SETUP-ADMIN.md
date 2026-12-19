@@ -1,0 +1,50 @@
+# Admin section: setup
+
+Stack: Supabase (database, login, photo storage) + the existing Vite site on Vercel.
+Admin lives at **/admin**. Until Supabase is configured the public site keeps using the bundled catalogue (`src/data/products.js`).
+
+## 1. Supabase (about 10 minutes)
+1. Create a project at supabase.com (new project for Pioneer; do not reuse another business's).
+2. **SQL Editor → New query**: paste `supabase/schema.sql` → Run. (Safe to re-run.)
+3. **Authentication → Users → Add user** (email + password) for each staff member.
+4. Give yourself admin (SQL Editor):
+   ```sql
+   update profiles set role = 'admin' where id = (select id from auth.users where email = 'you@example.com');
+   ```
+   Use `role = 'editor'` for staff who should manage products but not see analytics.
+5. **Project Settings → API**: copy the Project URL, the `anon` key and the `service_role` key.
+
+## 2. Environment variables
+Local: create `.env.local` (git-ignored; see `.env.example`):
+```
+VITE_SUPABASE_URL=...
+VITE_SUPABASE_ANON_KEY=...
+VITE_GTM_ID=GTM-XXXXXXX
+```
+Vercel: Project → Settings → Environment Variables, add the same variables (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_GTM_ID`). Never put the `service_role` key in a `VITE_` variable or in Vercel; it is only for the one-off import.
+
+## 3. Import the existing 208 products
+```bash
+SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run migrate-catalog
+```
+Re-running updates rows instead of duplicating them. Photos stay at their current `/products/...` paths.
+
+## 4. Google Analytics
+Tracking uses the Google tag created by Analytics (Admin → Data streams → your stream → Configure tag settings → the `GTM-…` ID). Put that ID in `VITE_GTM_ID`. (A plain `G-…` ID in `VITE_GA_MEASUREMENT_ID` also works if you do not use the Google tag container.)
+- Tracking only starts after a visitor accepts the cookie banner.
+- Events sent: `product_view`, `add_to_cart`, `enquiry_whatsapp`, `enquiry_email`, `contact_click`, `search`. The first page view and page changes are reported automatically by Analytics.
+- The admin dashboard shows catalogue stats and a button that opens Google Analytics for the visitor numbers. (Embedding the numbers needs a service account added as Viewer on the property; that was not possible for this property, so the dashboard links out instead.)
+
+## 5. Run / deploy
+```bash
+npm run dev      # site at :5173, admin at :5173/admin/
+npm run build    # also rebuilds static SEO pages + sitemap from the LIVE catalogue when VITE_SUPABASE_* are set
+```
+The public site reads the catalogue live from Supabase on every visit (so edits show immediately). The static SEO pages and sitemap are regenerated on each deploy; to refresh them after a big catalogue change, redeploy (a Vercel Deploy Hook can be wired to a button later).
+
+## Roles
+| | editor | admin |
+|---|---|---|
+| Categories, products, variations, photos | yes | yes |
+| Analytics link on dashboard | hidden | shown |
+| New staff accounts | no | via Supabase dashboard |

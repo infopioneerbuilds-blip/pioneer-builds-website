@@ -1,0 +1,136 @@
+import { supabase } from '../lib/supabase.js';
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+export const slugify = (s) => String(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+export function toast(msg, bad = false) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (bad ? ' bad' : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+// Modal: returns { el, close }. `html` is trusted markup built with esc().
+export function modal(html) {
+  const o = document.createElement('div');
+  o.className = 'overlay';
+  o.innerHTML = `<div class="modal">${html}</div>`;
+  document.body.appendChild(o);
+  const close = () => o.remove();
+  o.addEventListener('mousedown', (e) => { if (e.target === o) close(); });
+  return { el: o.firstElementChild, close };
+}
+
+export function confirmBox(message, okLabel = 'Delete') {
+  return new Promise((resolve) => {
+    const m = modal(`<h2>Please confirm</h2><p>${esc(message)}</p>
+      <div class="acts"><button class="btn" data-no>Cancel</button><button class="btn pri" data-ok>${esc(okLabel)}</button></div>`);
+    $('[data-no]', m.el).onclick = () => { m.close(); resolve(false); };
+    $('[data-ok]', m.el).onclick = () => { m.close(); resolve(true); };
+  });
+}
+
+export async function logActivity(action, entity, entityId, label) {
+  const { data: { user } } = await supabase.auth.getUser();
+  await supabase.from('activity_log').insert({ user_id: user?.id, user_email: user?.email, action, entity, entity_id: String(entityId ?? ''), label });
+}
+
+// ---- Images: resize + convert to WebP in the browser, then upload to the "catalog" bucket
+export async function toWebp(file, maxSide = 1600, quality = 0.85) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not convert image'))), 'image/webp', quality));
+}
+
+export async function uploadImage(file, folder = 'products') {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error(`"${file.name}" must be JPEG, PNG or WebP`);
+  if (file.size > 15 * 1024 * 1024) throw new Error(`"${file.name}" is over 15 MB`);
+  const blob = await toWebp(file);
+  const path = `${folder}/${crypto.randomUUID()}.webp`;
+  const { error } = await supabase.storage.from('catalog').upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000' });
+  if (error) throw error;
+  return supabase.storage.from('catalog').getPublicUrl(path).data.publicUrl;
+}
+
+export async function uploadPdf(file, folder = 'datasheets') {
+  if (file.type !== 'application/pdf') throw new Error('Data sheet must be a PDF');
+  if (file.size > 15 * 1024 * 1024) throw new Error('PDF is over 15 MB');
+  const path = `${folder}/${crypto.randomUUID()}.pdf`;
+  const { error } = await supabase.storage.from('catalog').upload(path, file, { contentType: 'application/pdf' });
+  if (error) throw error;
+  return supabase.storage.from('catalog').getPublicUrl(path).data.publicUrl;
+}
+
+// ---- Rich text: minimal editor + allow-list sanitiser (output is rendered on the public site)
+const ALLOWED = new Set(['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'UL', 'OL', 'LI', 'H3', 'H4', 'A']);
+export function sanitizeHtml(html) {
+  const doc = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
+  const walk = (node) => {
+    [...node.childNodes].forEach((ch) => {
+      if (ch.nodeType === 3) return;
+      if (ch.nodeType !== 1) return ch.remove();
+      if (!ALLOWED.has(ch.tagName)) {
+        if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT'].includes(ch.tagName)) return ch.remove();
+        walk(ch);
+        ch.replaceWith(...ch.childNodes);
+        return;
+      }
+      [...ch.attributes].forEach((a) => {
+        const ok = ch.tagName === 'A' && a.name === 'href' && /^(https?:|mailto:|tel:|\/)/i.test(a.value);
+        if (!ok) ch.removeAttribute(a.name);
+      });
+      if (ch.tagName === 'A') { ch.setAttribute('rel', 'noopener noreferrer'); ch.setAttribute('target', '_blank'); }
+      walk(ch);
+    });
+  };
+  walk(doc.body.firstElementChild);
+  return doc.body.firstElementChild.innerHTML.trim();
+}
+
+export function richText(initial = '', placeholder = 'Describe the product...') {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<div class="rte-bar">
+      <button type="button" class="btn sm" data-c="bold"><b>B</b></button>
+      <button type="button" class="btn sm" data-c="italic"><i>I</i></button>
+      <button type="button" class="btn sm" data-c="insertUnorderedList">&bull; List</button>
+      <button type="button" class="btn sm" data-c="formatBlock" data-v="h3">Heading</button>
+      <button type="button" class="btn sm" data-c="createLink">Link</button>
+    </div><div class="rte" contenteditable="true" data-ph="${esc(placeholder)}"></div>`;
+  const ed = $('.rte', wrap);
+  ed.innerHTML = sanitizeHtml(initial);
+  $$('[data-c]', wrap).forEach((b) => b.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    const c = b.dataset.c;
+    if (c === 'createLink') { const u = prompt('Link address (https://...)'); if (u) document.execCommand(c, false, u); }
+    else document.execCommand(c, false, b.dataset.v || null);
+  }));
+  ed.addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
+  return { el: wrap, get value() { return sanitizeHtml(ed.innerHTML); } };
+}
+
+export function csvEscape(v) { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
+export function parseCsv(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); cur = ''; if (row.some(Boolean)) rows.push(row); row = []; }
+    else cur += ch;
+  }
+  row.push(cur); if (row.some(Boolean)) rows.push(row);
+  const [head, ...body] = rows;
+  return body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim().toLowerCase(), (r[i] ?? '').trim()])));
+}
+export function download(name, text, type = 'text/csv') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}

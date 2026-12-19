@@ -4,8 +4,19 @@
 // Also writes sitemap.xml.
 import fs from 'node:fs';
 import path from 'node:path';
-import { CATEGORIES } from '../src/data/products.js';
+import { CATEGORIES, PRODUCTS } from '../src/data/products.js';
+import { createClient } from '@supabase/supabase-js';
+import { loadRemoteCatalog } from '../src/data/remote.js';
 import { SITE_URL, SITE_NAME, getRoutes, getRouteSeo, getJsonLd } from '../src/data/seo.js';
+
+// Use the live catalogue (managed in /admin) for the sitemap and static pages when Supabase is configured.
+const SB_URL = process.env.VITE_SUPABASE_URL, SB_KEY = process.env.VITE_SUPABASE_ANON_KEY;
+if (SB_URL && SB_KEY) {
+  try {
+    const ok = await loadRemoteCatalog(createClient(SB_URL, SB_KEY, { auth: { persistSession: false } }), CATEGORIES, PRODUCTS);
+    console.log(ok ? `SEO build: using live catalogue (${CATEGORIES.length} categories, ${PRODUCTS.length} products)` : 'SEO build: live catalogue empty, using bundled data');
+  } catch (e) { console.warn('SEO build: could not load live catalogue, using bundled data:', e.message); }
+}
 
 const dist = path.resolve('dist');
 const template = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
