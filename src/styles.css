@@ -3846,3 +3846,8 @@ html[dir="rtl"] .brands-marquee-wrap { direction: ltr; }
 html[dir="rtl"] .brands-marquee-track { direction: ltr; }
 html[dir="rtl"] .arch-nav-btn svg,
 html[dir="rtl"] .prod-nav-btn svg { transform: scaleX(-1); }
+
+/* Arabic: the project name block stays on the left of the slider, like the English page */
+html[dir="rtl"] .arch-copy { direction: ltr; text-align: left; }
+html[dir="rtl"] .arch-copy .arch-slide-title,
+html[dir="rtl"] .arch-copy .arch-slide-sub { unicode-bidi: plaintext; text-align: left; }
