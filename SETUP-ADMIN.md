@@ -49,3 +49,9 @@ The public site reads the catalogue live from Supabase on every visit (so edits 
 | Categories, products, variations, photos | yes | yes |
 | Analytics link on dashboard | hidden | shown |
 | New staff accounts | no | via Supabase dashboard |
+
+## Product pages
+Every product has its own page at `/product/<slug>` (the slug is the "page address" field in the product form; products without one get it from their name). Photos, description, specifications, data sheet and variations come from the admin.
+- A product you add or edit in the admin is live at its page within seconds (the page reads the live catalogue).
+- The search-engine copy of each page (static HTML, sitemap entry, structured data) is written at build time, so it appears after the next Vercel deploy. For automatic refresh, create a Deploy Hook in Vercel (Settings → Git → Deploy Hooks) and call it after catalogue changes.
+- Changing a product's slug changes its address; the old address stops working.

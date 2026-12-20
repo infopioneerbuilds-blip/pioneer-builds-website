@@ -7,6 +7,7 @@ import path from 'node:path';
 import { CATEGORIES, PRODUCTS } from '../src/data/products.js';
 import { createClient } from '@supabase/supabase-js';
 import { loadRemoteCatalog } from '../src/data/remote.js';
+import { assignProductSlugs, productPath } from '../src/data/slugs.js';
 import { SITE_URL, SITE_NAME, getRoutes, getRouteSeo, getJsonLd } from '../src/data/seo.js';
 
 // Use the live catalogue (managed in /admin) for the sitemap and static pages when Supabase is configured.
@@ -17,6 +18,8 @@ if (SB_URL && SB_KEY) {
     console.log(ok ? `SEO build: using live catalogue (${CATEGORIES.length} categories, ${PRODUCTS.length} products)` : 'SEO build: live catalogue empty, using bundled data');
   } catch (e) { console.warn('SEO build: could not load live catalogue, using bundled data:', e.message); }
 }
+
+assignProductSlugs(PRODUCTS);
 
 const dist = path.resolve('dist');
 const template = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
@@ -48,7 +51,17 @@ function render(route) {
     ['/', 'Home'], ['/categories', 'Products'], ['/about', 'About Us'], ['/contact', 'Contact Us'],
     ...CATEGORIES.map(c => [`/category/${c.slug}`, c.name])
   ].map(([p, n]) => `<li><a href="${p}">${esc(n)}</a></li>`).join('');
-  const noscript = `<noscript><main><h1>${esc(seo.h1)}</h1><p>${esc(seo.description)}</p><nav><ul>${links}</ul></nav></main></noscript>`;
+  // Category pages list their products and product pages show their key facts, so crawlers see real content.
+  let extra = '';
+  if (route.type === 'category') {
+    extra = `<h2>Products</h2><ul>${PRODUCTS.filter(p => p.catId === route.cat.id).map(p => `<li><a href="${productPath(p)}">${esc(p.name)}</a>${p.spec ? ' – ' + esc(p.spec) : ''}</li>`).join('')}</ul>`;
+  } else if (route.type === 'product') {
+    const p = route.product;
+    extra = `${p.brand && p.brand !== p.name ? `<p>Brand: ${esc(p.brand)}</p>` : ''}${p.spec ? `<p>${esc(p.spec)}</p>` : ''}<p>${esc((p.desc || '').slice(0, 600))}</p>` +
+      ((p.specs || []).length ? `<ul>${p.specs.map(x => `<li>${esc(x.label)}: ${esc(x.value)}</li>`).join('')}</ul>` : '') +
+      (route.cat ? `<p><a href="/category/${route.cat.slug}">More ${esc(route.cat.name)}</a></p>` : '');
+  }
+  const noscript = `<noscript><main><h1>${esc(seo.h1)}</h1><p>${esc(seo.description)}</p>${extra}<nav><ul>${links}</ul></nav></main></noscript>`;
   return html.replace('<div id="app"></div>', `<div id="app"></div>\n  ${noscript}`);
 }
 

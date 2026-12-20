@@ -1,6 +1,7 @@
 // SEO metadata shared by the browser (live page updates) and the build step
 // (static per-page HTML, sitemap). Pure data + functions: no DOM access here.
 import { COMPANY_INFO, CATEGORIES, PRODUCTS } from './products.js';
+import { productPath } from './slugs.js';
 
 export const SITE_URL = 'https://pioneerbuildingmaterials.com';
 export const SITE_NAME = 'Pioneer Building Materials Trading LLC';
@@ -16,6 +17,7 @@ export const FAQS = [
   ['What is the minimum order quantity (MOQ) for loose aggregates?', 'Loose materials like sand, aggregate and road base can be ordered starting from 3m³ truck loads. Smaller quantities can be purchased in pre-packed 25kg bags; the MOQ for pre-packed bags can be discussed.']
 ];
 
+export const absUrl = (u) => (!u ? OG_IMAGE : /^https?:/i.test(u) ? u : `${SITE_URL}${u}`);
 const trim = (s, n = 158) => (s.length <= n ? s : s.slice(0, n - 1).replace(/[\s,.;:&-]+\S*$/, '') + '…');
 
 // Every indexable page on the site, in sitemap order.
@@ -24,6 +26,7 @@ export function getRoutes() {
     { path: '/', type: 'home', priority: '1.0' },
     { path: '/categories', type: 'categories', priority: '0.9' },
     ...CATEGORIES.map(c => ({ path: `/category/${c.slug}`, type: 'category', cat: c, priority: '0.8' })),
+    ...PRODUCTS.filter(p => p.slug).map(p => ({ path: productPath(p), type: 'product', product: p, cat: CATEGORIES.find(c => c.id === p.catId), priority: '0.7' })),
     { path: '/about', type: 'about', priority: '0.6' },
     { path: '/contact', type: 'contact', priority: '0.7' }
   ];
@@ -49,6 +52,15 @@ export function getRouteSeo(route) {
         description: trim(`${c.name}: ${c.description} Wholesale supply and delivery across Dubai and the UAE from Pioneer Building Materials Trading.`),
         image: `${SITE_URL}${c.coverImage}`,
         h1: c.name };
+    }
+    case 'product': {
+      const p = route.product, c = route.cat;
+      const text = (p.desc || p.spec || '').replace(/\s+/g, ' ').trim();
+      return { ...base,
+        title: p.seoTitle || trim(`${p.name} in Dubai, UAE | Pioneer BMT`, 62),
+        description: p.seoDescription || trim(`${p.name}${p.spec ? ` (${p.spec})` : ''}${c ? ` from our ${c.name} range` : ''}. ${text && text !== p.spec ? text + ' ' : ''}Wholesale supply and delivery across Dubai and the UAE. Request a quote.`),
+        image: absUrl(p.images?.[0] || p.image),
+        h1: p.name };
     }
     case 'about':
       return { ...base,
@@ -112,8 +124,24 @@ export function getJsonLd(route) {
       name: c.name,
       numberOfItems: PRODUCTS.filter(p => p.catId === c.id).length,
       itemListElement: PRODUCTS.filter(p => p.catId === c.id).map((p, i) => ({
-        '@type': 'ListItem', position: i + 1, name: p.name, image: `${SITE_URL}${p.image}`
+        '@type': 'ListItem', position: i + 1, name: p.name, image: absUrl(p.image), url: p.slug ? `${SITE_URL}${productPath(p)}` : undefined
       }))
+    });
+  }
+  if (route.type === 'product') {
+    const p = route.product, c = route.cat;
+    blocks.push(crumbs([['Home', '/'], ['Products', '/categories'], ...(c ? [[c.name, `/category/${c.slug}`]] : []), [p.name, route.path]]));
+    blocks.push({
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: p.name,
+      image: (p.images?.length ? p.images : [p.image]).map(absUrl),
+      description: (p.desc || p.spec || p.name).replace(/\s+/g, ' ').trim(),
+      sku: p.id,
+      ...(p.brand && p.brand !== p.name ? { brand: { '@type': 'Brand', name: p.brand } } : {}),
+      ...(c ? { category: c.name } : {}),
+      url: `${SITE_URL}${route.path}`,
+      seller: { '@id': `${SITE_URL}/#business` }
     });
   }
   if (route.type === 'categories') blocks.push(crumbs([['Home', '/'], ['Products', '/categories']]));

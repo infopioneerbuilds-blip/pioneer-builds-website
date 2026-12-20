@@ -1,7 +1,11 @@
 import { COMPANY_INFO, CATEGORIES, PRODUCTS } from './data/products.js';
 import { SITE_URL, FAQS, getRouteSeo, getJsonLd } from './data/seo.js';
 import { loadRemoteCatalog } from './data/remote.js';
+import { assignProductSlugs, productPath } from './data/slugs.js';
+import { sanitizeHtml } from './lib/sanitize.js';
 import { initAnalytics, track, pageView } from './analytics.js';
+
+assignProductSlugs(PRODUCTS);   // every product gets a page address (/product/<slug>)
 
 // Web3Forms public access key (safe to ship in client code); mail goes to the address registered with it.
 const WEB3FORMS_KEY = import.meta.env.VITE_WEB3FORMS_KEY || 'a289feef-6c08-4bd5-927b-f353cf445e39';
@@ -163,8 +167,9 @@ const ICONS = {
 
 // Application State
 const state = {
-  currentView: 'home', // 'home' | 'categories' | 'category' | 'about' | 'contact' | 'cart'
+  currentView: 'home', // 'home' | 'categories' | 'category' | 'product' | 'about' | 'contact' | 'cart'
   selectedCategory: null,
+  selectedProduct: null,
   searchQuery: '',
   cart: JSON.parse(localStorage.getItem('pioneer_cart') || localStorage.getItem('pioneer_boq_cart') || '[]'),
   searchModalOpen: false,
@@ -563,6 +568,8 @@ window.navigateTo = function(view, catSlug = null) {
   let targetPath = '/';
   if (view === 'home' || !view) {
     targetPath = '/';
+  } else if (view === 'product' && catSlug) {
+    targetPath = `/product/${catSlug}`;
   } else if (catSlug) {
     targetPath = `/category/${catSlug}`;
   } else {
@@ -637,6 +644,19 @@ function syncRouteFromPath() {
       c.name.toLowerCase() === decodedSlug ||
       c.slug.replace(/[^a-z0-9]/g, '') === decodedSlug.replace(/[^a-z0-9]/g, '')
     ) || null;
+  } else if (pathname.startsWith('/product/')) {
+    const slug = decodeURIComponent(pathname.replace('/product/', '')).toLowerCase();
+    const prod = PRODUCTS.find(p => p.slug === slug);
+    if (prod) {
+      state.currentView = 'product';
+      state.selectedProduct = prod;
+      state.selectedCategory = CATEGORIES.find(c => c.id === prod.catId) || null;
+      track('product_view', { item_id: prod.id, item_name: prod.name });
+    } else {
+      state.currentView = 'categories';
+      state.selectedProduct = null;
+      state.selectedCategory = null;
+    }
   } else {
     const viewName = pathname.replace('/', '');
     // If user hits /products, redirect to /categories
@@ -656,7 +676,7 @@ function syncRouteFromPath() {
 function renderHeader() {
   const cartTotal = state.cart.length;
   const isHome = state.currentView === 'home';
-  const isProdActive = state.currentView === 'categories' || state.currentView === 'category';
+  const isProdActive = state.currentView === 'categories' || state.currentView === 'category' || state.currentView === 'product';
 
   return `
     <!-- Header nav bar: fades in on scroll for home, immediately visible on inner pages -->
@@ -1282,14 +1302,17 @@ function renderHomeView() {
 
 // PRODUCT CARD UTILITY
 function renderProductCard(p) {
+  const href = p.slug ? productPath(p) : '#';
+  const open = p.slug ? `onclick="navigateTo('product','${p.slug}'); return false;"` : '';
   return `
     <div class="product-card" id="prod-${p.id}">
-      <div class="product-thumb-wrap">
+      <a href="${href}" ${open} class="product-thumb-wrap" style="display:block" aria-label="${p.name}">
         <img src="${p.image}" alt="${p.name}" class="product-thumb-img" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=600&auto=format&fit=crop&q=80'">
-      </div>
+      </a>
       <div class="product-card-body">
-        <h4 class="product-card-title">${p.name}</h4>
+        <h4 class="product-card-title"><a href="${href}" ${open} style="color:inherit;text-decoration:none">${p.name}</a></h4>
         <p class="product-card-spec">${p.spec || '&nbsp;'}</p>
+        ${p.slug ? `<a href="${href}" ${open} class="product-more">View details</a>` : ''}
         ${p.variants && p.variants.length ? `<select id="var-${p.id}" class="product-variant-select" aria-label="Choose option" style="width:100%;margin:0 0 10px;padding:8px;border:1px solid var(--color-border);border-radius:6px;font:inherit">
           ${p.variants.map(v => `<option value="${String(v.name).replace(/"/g, '&quot;')}">${v.name}${v.availability === 'out_of_stock' ? ' (out of stock)' : v.availability === 'on_request' ? ' (on request)' : ''}</option>`).join('')}</select>` : ''}
         <div class="product-card-footer">
@@ -1297,6 +1320,80 @@ function renderProductCard(p) {
             + Add to Cart
           </button>
         </div>
+      </div>
+    </div>
+  `;
+}
+
+// PRODUCT PAGE VIEW (/product/:slug)
+const plainText = (v) => String(v ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+const FALLBACK_IMG = 'https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=600&auto=format&fit=crop&q=80';
+
+window.setProductImage = function(btn) {
+  const main = document.getElementById('pp-main');
+  if (main) main.src = btn.dataset.src;
+  document.querySelectorAll('.pp-thumb').forEach(b => b.classList.toggle('active', b === btn));
+};
+
+window.onProductVariant = function(productId) {
+  const p = PRODUCTS.find(x => x.id === productId);
+  const sel = document.getElementById('var-' + productId);
+  const v = p && p.variants.find(x => x.name === (sel && sel.value));
+  const main = document.getElementById('pp-main');
+  if (v && v.image && main) main.src = v.image;
+};
+
+function renderProductView() {
+  const p = state.selectedProduct;
+  if (!p) return renderCategoriesView();
+  const cat = state.selectedCategory;
+  const sub = cat && (cat.subs || []).find(x => x.id === p.subId);
+  const imgs = (p.images && p.images.length ? p.images : [p.image]).filter(Boolean);
+  // Show the long description only when it adds something beyond the size/spec line.
+  const norm = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().toLowerCase();
+  const rawDesc = p.descHtml ? sanitizeHtml(p.descHtml) : (p.desc ? `<p>${p.desc}</p>` : '');
+  const descHtml = norm(rawDesc) && norm(rawDesc) !== norm(plainText(p.spec)) ? rawDesc : '';
+  const specs = (p.specs || []).filter(x => x && x.label && x.value);
+  const waText = `Hello, I would like a quote for: ${plainText(p.name)}${p.spec ? ' (' + plainText(p.spec) + ')' : ''}\n${SITE_URL}${productPath(p)}`;
+  const related = PRODUCTS.filter(x => x.catId === p.catId && x.id !== p.id).slice(0, 4);
+  const tds = p.tds && /^https?:\/\//i.test(p.tds) ? p.tds : null;
+
+  return `
+    <div class="category-detail-wrapper">
+      <div class="container pp-wrap">
+        <nav class="pp-crumbs" aria-label="Breadcrumb">
+          <a href="#" onclick="navigateTo('categories'); return false;">Products</a>
+          ${cat ? `<span>›</span><a href="#" onclick="navigateTo('category','${cat.slug}'); return false;">${cat.name}</a>` : ''}
+          ${sub ? `<span>›</span><span>${sub.name}</span>` : ''}
+          <span>›</span><span aria-current="page">${p.name}</span>
+        </nav>
+
+        <div class="pp-grid">
+          <div class="pp-gallery">
+            <div class="pp-main-wrap"><img id="pp-main" class="pp-main" src="${escHtml(imgs[0])}" alt="${p.name}" onerror="this.src='${FALLBACK_IMG}'"></div>
+            ${imgs.length > 1 ? `<div class="pp-thumbs">${imgs.map((u, i) => `<button type="button" class="pp-thumb ${i === 0 ? 'active' : ''}" data-src="${escHtml(u)}" onclick="setProductImage(this)" aria-label="Show photo ${i + 1}"><img src="${escHtml(u)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
+          </div>
+
+          <div class="pp-info">
+            ${p.brand && p.brand !== p.name ? `<div class="pp-brand">${p.brand}</div>` : ''}
+            <h1 class="pp-title">${p.name}</h1>
+            ${p.spec ? `<p class="pp-spec">${p.spec}</p>` : ''}
+            <p class="pp-meta">Unit: <b>${p.unit || 'Unit'}</b> &nbsp;·&nbsp; Minimum order: <b>${p.minOrder || '1 Unit'}</b></p>
+            ${p.variants && p.variants.length ? `<label class="pp-label" for="var-${p.id}">Choose option</label>
+              <select id="var-${p.id}" class="pp-select" onchange="onProductVariant('${p.id}')">
+                ${p.variants.map(v => `<option value="${String(v.name).replace(/"/g, '&quot;')}">${v.name}${v.availability === 'out_of_stock' ? ' (out of stock)' : v.availability === 'on_request' ? ' (on request)' : ''}</option>`).join('')}</select>` : ''}
+            <div class="pp-actions">
+              <button type="button" class="btn btn-primary" onclick="addToCartById('${p.id}')">+ Add to Cart</button>
+              <a class="btn btn-whatsapp" href="https://wa.me/${COMPANY_INFO.whatsapp}?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener">${ICONS.whatsapp} Ask on WhatsApp</a>
+            </div>
+            ${tds ? `<p><a class="pp-tds" href="${escHtml(tds)}" target="_blank" rel="noopener">Download data sheet (PDF)</a></p>` : ''}
+            ${descHtml ? `<div class="pp-desc"><h2>About this product</h2>${descHtml}</div>` : ''}
+            ${specs.length ? `<div class="pp-specs"><h2>Specifications</h2><table>${specs.map(x => `<tr><th>${escHtml(x.label)}</th><td>${escHtml(x.value)}</td></tr>`).join('')}</table></div>` : ''}
+          </div>
+        </div>
+
+        ${related.length ? `<section class="pp-related"><h2 class="section-title" style="font-size:26px">More${cat ? ' in ' + cat.name : ''}</h2>
+          <div class="product-grid">${related.map(x => renderProductCard(x)).join('')}</div></section>` : ''}
       </div>
     </div>
   `;
@@ -2072,13 +2169,10 @@ function renderSearchModal() {
 // Search result click: open the product's category and scroll to its card.
 window.goToProduct = function(productId) {
   const product = PRODUCTS.find(p => p.id === productId);
-  const cat = product && CATEGORIES.find(c => c.id === product.catId);
-  if (!cat) return;
-  track('product_view', { item_id: productId, item_name: product.name });
-  state.pendingProduct = productId;
+  if (!product || !product.slug) return;
   state.searchModalOpen = false;
   state.searchQuery = '';
-  navigateTo('category', cat.slug);
+  navigateTo('product', product.slug);
 };
 
 function scrollToPendingProduct() {
@@ -2158,7 +2252,7 @@ function renderMobileSidebar() {
         <nav class="mobile-sidebar-nav">
           ${[
             ['home', 'Home', state.currentView === 'home', '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'],
-            ['categories', 'Products', state.currentView === 'categories' || state.currentView === 'category', '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>'],
+            ['categories', 'Products', state.currentView === 'categories' || state.currentView === 'category' || state.currentView === 'product', '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>'],
             ['about', 'About Us', state.currentView === 'about', '<circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12" y2="8.01"/>'],
             ['contact', 'Contact Us', state.currentView === 'contact', '<path d="M4 4h16v12H8l-4 4z"/>'],
             ['cart', 'Cart', state.currentView === 'cart', '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l3 12h11l2-8H6"/>']
@@ -2193,6 +2287,7 @@ function currentSeoRoute() {
     case 'home': return { path: '/', type: 'home' };
     case 'categories': return { path: '/categories', type: 'categories' };
     case 'category': return cat ? { path: `/category/${cat.slug}`, type: 'category', cat } : { path: '/categories', type: 'categories' };
+    case 'product': return state.selectedProduct ? { path: productPath(state.selectedProduct), type: 'product', product: state.selectedProduct, cat } : { path: '/categories', type: 'categories' };
     case 'about': return { path: '/about', type: 'about' };
     case 'contact': return { path: '/contact', type: 'contact' };
     default: return { path: '/cart', type: 'cart' };
@@ -2233,7 +2328,7 @@ function makeLinksCrawlable() {
     const m = a.getAttribute('onclick').match(/navigateTo\('([a-z]+)'(?:,\s*'([^']+)')?\)/);
     if (!m) return;
     const [, view, slug] = m;
-    a.setAttribute('href', slug ? `/category/${slug}` : view === 'home' ? '/' : `/${view}`);
+    a.setAttribute('href', slug ? (view === 'product' ? `/product/${slug}` : `/category/${slug}`) : view === 'home' ? '/' : `/${view}`);
   });
 }
 
@@ -2246,6 +2341,7 @@ function renderApp() {
     case 'home': bodyHtml = renderHomeView(); break;
     case 'categories': bodyHtml = renderCategoriesView(); break;
     case 'category': bodyHtml = renderCategoryView(); break;
+    case 'product': bodyHtml = renderProductView(); break;
     case 'about': bodyHtml = renderAboutView(); break;
     case 'contact': bodyHtml = renderContactView(); break;
     case 'cart': bodyHtml = renderCartView(); break;
@@ -2425,12 +2521,15 @@ function initSwipers() {
 // Initial Boot & PushState History Router Event Listeners
 document.addEventListener('DOMContentLoaded', async () => {
   // Use the live catalogue from /admin when reachable (max 3s wait); otherwise the bundled one.
+  let late = false;
+  const remote = import('./lib/supabase.js')
+    .then(m => loadRemoteCatalog(m.supabase, CATEGORIES, PRODUCTS))
+    .then(ok => { if (ok) assignProductSlugs(PRODUCTS); return ok; });
   try {
-    await Promise.race([
-      import('./lib/supabase.js').then(m => loadRemoteCatalog(m.supabase, CATEGORIES, PRODUCTS)),
-      new Promise(r => setTimeout(r, 3000))
-    ]);
+    await Promise.race([remote, new Promise(r => setTimeout(() => { late = true; r(); }, 3000))]);
   } catch (err) { /* keep static catalogue */ }
+  // A slow connection: when the live catalogue arrives after first paint, refresh the page that is open.
+  remote.then(ok => { if (ok && late && ['product', 'category', 'categories'].includes(state.currentView)) syncRouteFromPath(); }).catch(() => {});
   initAnalytics();
   syncRouteFromPath();
   window.addEventListener('popstate', syncRouteFromPath);

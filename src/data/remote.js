@@ -35,7 +35,7 @@ export async function loadRemoteCatalog(client, CATEGORIES, PRODUCTS) {
       id: keyOf(x), catId: keyOf(root), subId: root.id !== cat.id ? cat.id : null, name: t(x.name), spec: t(x.spec) || '',
       unit: x.unit || 'Unit', minOrder: x.min_order || '1 Unit', image: t(x.images?.[0] || '/cover.webp'), images: x.images || [],
       badge: t(x.brand || x.name), featured: !!x.is_featured, desc: t(strip(x.description) || x.spec || ''), descHtml: x.description || '',
-      specs: x.specs || [], tds: x.tds_url || null, slug: x.slug, variants
+      specs: x.specs || [], tds: x.tds_url || null, slug: x.slug, brand: t(x.brand) || '', seoTitle: x.seo_title || '', seoDescription: x.seo_description || '', variants
     };
     catByKey[out.catId].itemCount++;
     return out;
