@@ -2,6 +2,7 @@
 // (static per-page HTML, sitemap). Pure data + functions: no DOM access here.
 import { COMPANY_INFO, CATEGORIES, PRODUCTS } from './products.js';
 import { productPath } from './slugs.js';
+import { withLang, trLang } from '../i18n.js';
 
 export const SITE_URL = 'https://pioneerbuildingmaterials.com';
 export const SITE_NAME = 'Pioneer Building Materials Trading LLC';
@@ -17,6 +18,8 @@ export const FAQS = [
   ['What is the minimum order quantity (MOQ) for loose aggregates?', 'Loose materials like sand, aggregate and road base can be ordered starting from 3m³ truck loads. Smaller quantities can be purchased in pre-packed 25kg bags; the MOQ for pre-packed bags can be discussed.']
 ];
 
+// Real address of a route in a language (home in Arabic is /ar).
+export const routeUrl = (path, lang = 'en') => `${SITE_URL}${withLang(path, lang) === '/' ? '/' : withLang(path, lang)}`;
 export const absUrl = (u) => (!u ? OG_IMAGE : /^https?:/i.test(u) ? u : `${SITE_URL}${u}`);
 const trim = (s, n = 158) => (s.length <= n ? s : s.slice(0, n - 1).replace(/[\s,.;:&-]+\S*$/, '') + '…');
 
@@ -32,8 +35,34 @@ export function getRoutes() {
   ];
 }
 
-export function getRouteSeo(route) {
+const AR_SEO = {
+  home: { title: 'مورّد مواد البناء في دبي، الإمارات | بايونير BMT', description: 'مواد بناء بالجملة في دبي: رمل وأسمنت وركام وأخشاب ومواد تثبيت وعدد ومعدات سلامة، مع التوصيل إلى جميع أنحاء الإمارات. اطلب عرض سعر اليوم.', h1: 'بايونير لتجارة مواد البناء ذ.م.م – مورّد مواد البناء في دبي، الإمارات' },
+  about: { title: 'من نحن | بايونير لتجارة مواد البناء ذ.م.م دبي', description: 'أكثر من 16 عاماً في توريد مواد البناء والعدد ومعدات السلامة للمقاولين والبنّائين والشركات في دبي. تعرّف على بايونير BMT.', h1: 'عن بايونير لتجارة مواد البناء ذ.م.م' },
+  contact: { title: 'اتصل بنا | بايونير لتجارة مواد البناء ذ.م.م دبي', description: 'احصل على عرض سعر أو الاتجاهات إلى بايونير لتجارة مواد البناء ذ.م.م في دبي. اتصل على 6599 546 58 971+ أو عبر واتساب أو أرسل استفسارك. مواعيد العمل بالداخل.', h1: 'اتصل ببايونير لتجارة مواد البناء ذ.م.م' },
+  cart: { title: 'سلة التسوق | بايونير لتجارة مواد البناء ذ.م.م', description: 'راجع المواد التي اخترتها وأرسل استفسارك إلى بايونير لتجارة مواد البناء ذ.م.م.', h1: 'سلة التسوق' }
+};
+
+export function getRouteSeo(route, lang = 'en') {
   const base = { robots: 'index,follow,max-image-preview:large', image: OG_IMAGE, h1: SITE_NAME };
+  if (lang === 'ar') {
+    switch (route.type) {
+      case 'home': return { ...base, ...AR_SEO.home };
+      case 'categories': return { ...base, title: 'كتالوج مواد البناء في دبي | منتجات بايونير BMT',
+        description: `تصفح ${CATEGORIES.length} فئة منتجات وأكثر من ${PRODUCTS.length} صنفاً: رمل وأسمنت وحديد وأخشاب ومواد تثبيت وعدد كهربائية ومعدات سلامة وسباكة وغيرها. توريد بالجملة في دبي.`, h1: 'فئات منتجات مواد البناء' };
+      case 'category': { const c = route.cat;
+        return { ...base, title: trim(`${c.name} في دبي، الإمارات | بايونير BMT`, 62),
+          description: trim(`${c.name}: ${c.description} توريد بالجملة وتوصيل إلى دبي وجميع أنحاء الإمارات من بايونير لتجارة مواد البناء.`),
+          image: `${SITE_URL}${c.coverImage}`, h1: c.name }; }
+      case 'product': { const p = route.product, c = route.cat;
+        const text = (p.desc || p.spec || '').replace(/\s+/g, ' ').trim();
+        return { ...base, title: p.seoTitle || trim(`${p.name} في دبي، الإمارات | بايونير BMT`, 62),
+          description: p.seoDescription || trim(`${p.name}${p.spec ? ` (${p.spec})` : ''}${c ? ` من فئة ${c.name}` : ''}. ${text && text !== p.spec ? text + ' ' : ''}توريد بالجملة وتوصيل إلى دبي وجميع أنحاء الإمارات. اطلب عرض سعر.`),
+          image: absUrl(p.images?.[0] || p.image), h1: p.name }; }
+      case 'about': return { ...base, ...AR_SEO.about };
+      case 'contact': return { ...base, ...AR_SEO.contact };
+      default: return { ...base, robots: 'noindex,follow', ...AR_SEO.cart };
+    }
+  }
   switch (route.type) {
     case 'home':
       return { ...base,
@@ -77,7 +106,7 @@ export function getRouteSeo(route) {
   }
 }
 
-const businessLd = () => ({
+const businessLd = (lang = 'en') => ({
   '@context': 'https://schema.org',
   '@type': 'WholesaleStore',
   '@id': `${SITE_URL}/#business`,
@@ -86,7 +115,8 @@ const businessLd = () => ({
   url: SITE_URL,
   logo: `${SITE_URL}/email-logo.png`,
   image: OG_IMAGE,
-  description: 'Wholesale supplier of building materials, sand, cement, aggregates, timber, fasteners, tools and safety equipment in Dubai, UAE.',
+  description: lang === 'ar' ? 'مورّد بالجملة لمواد البناء والرمل والأسمنت والركام والأخشاب ومواد التثبيت والعدد ومعدات السلامة في دبي، الإمارات.' : 'Wholesale supplier of building materials, sand, cement, aggregates, timber, fasteners, tools and safety equipment in Dubai, UAE.',
+  inLanguage: lang,
   telephone: COMPANY_INFO.phones.map(p => p.replace(/\s+/g, '')),
   email: COMPANY_INFO.emails,
   address: { '@type': 'PostalAddress', addressLocality: 'Dubai', addressCountry: 'AE' },
@@ -99,38 +129,39 @@ const businessLd = () => ({
   priceRange: '$$'
 });
 
-const crumbs = (items) => ({
+const crumbs = (items, lang = 'en') => ({
   '@context': 'https://schema.org',
   '@type': 'BreadcrumbList',
-  itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE_URL}${path}` }))
+  itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: routeUrl(path, lang) }))
 });
 
 // JSON-LD blocks for a page: the business everywhere, plus page-specific data.
-export function getJsonLd(route) {
-  const blocks = [businessLd()];
+export function getJsonLd(route, lang = 'en') {
+  const blocks = [businessLd(lang)];
+  const H = lang === 'ar' ? 'الرئيسية' : 'Home', PR = lang === 'ar' ? 'المنتجات' : 'Products';
   if (route.type === 'contact') {
     blocks.push({
       '@context': 'https://schema.org',
       '@type': 'FAQPage',
-      mainEntity: FAQS.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } }))
+      mainEntity: FAQS.map(([q, a]) => ({ '@type': 'Question', name: trLang(q, lang), acceptedAnswer: { '@type': 'Answer', text: trLang(a, lang) } }))
     });
   }
   if (route.type === 'category') {
     const c = route.cat;
-    blocks.push(crumbs([['Home', '/'], ['Products', '/categories'], [c.name, route.path]]));
+    blocks.push(crumbs([[H, '/'], [PR, '/categories'], [c.name, route.path]], lang));
     blocks.push({
       '@context': 'https://schema.org',
       '@type': 'ItemList',
       name: c.name,
       numberOfItems: PRODUCTS.filter(p => p.catId === c.id).length,
       itemListElement: PRODUCTS.filter(p => p.catId === c.id).map((p, i) => ({
-        '@type': 'ListItem', position: i + 1, name: p.name, image: absUrl(p.image), url: p.slug ? `${SITE_URL}${productPath(p)}` : undefined
+        '@type': 'ListItem', position: i + 1, name: p.name, image: absUrl(p.image), url: p.slug ? routeUrl(productPath(p), lang) : undefined
       }))
     });
   }
   if (route.type === 'product') {
     const p = route.product, c = route.cat;
-    blocks.push(crumbs([['Home', '/'], ['Products', '/categories'], ...(c ? [[c.name, `/category/${c.slug}`]] : []), [p.name, route.path]]));
+    blocks.push(crumbs([[H, '/'], [PR, '/categories'], ...(c ? [[c.name, `/category/${c.slug}`]] : []), [p.name, route.path]], lang));
     blocks.push({
       '@context': 'https://schema.org',
       '@type': 'Product',
@@ -140,13 +171,13 @@ export function getJsonLd(route) {
       sku: p.id,
       ...(p.brand && p.brand !== p.name ? { brand: { '@type': 'Brand', name: p.brand } } : {}),
       ...(c ? { category: c.name } : {}),
-      url: `${SITE_URL}${route.path}`,
+      url: routeUrl(route.path, lang),
       seller: { '@id': `${SITE_URL}/#business` }
     });
   }
-  if (route.type === 'categories') blocks.push(crumbs([['Home', '/'], ['Products', '/categories']]));
-  if (route.type === 'about') blocks.push(crumbs([['Home', '/'], ['About Us', '/about']]));
-  if (route.type === 'contact') blocks.push(crumbs([['Home', '/'], ['Contact Us', '/contact']]));
+  if (route.type === 'categories') blocks.push(crumbs([[H, '/'], [PR, '/categories']], lang));
+  if (route.type === 'about') blocks.push(crumbs([[H, '/'], [lang === 'ar' ? 'من نحن' : 'About Us', '/about']], lang));
+  if (route.type === 'contact') blocks.push(crumbs([[H, '/'], [lang === 'ar' ? 'اتصل بنا' : 'Contact Us', '/contact']], lang));
   return blocks;
 }
 

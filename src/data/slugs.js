@@ -7,7 +7,7 @@ export const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').re
 export function assignProductSlugs(products) {
   const seen = new Set();
   for (const p of products) {
-    const base = slugify(p.slug) || slugify(p.name) || 'product';
+    const base = slugify(p.slug) || slugify(p.enName || p.name) || 'product';
     let s = base, i = 2;
     while (seen.has(s)) s = `${base}-${i++}`;
     p.slug = s; seen.add(s);

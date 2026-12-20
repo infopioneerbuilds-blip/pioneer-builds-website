@@ -44,7 +44,7 @@ function noAccess() {
 }
 
 function shell() {
-  const links = [['dashboard', 'Dashboard'], ['products', 'Products'], ['categories', 'Categories'], ['variations', 'Variations']];
+  const links = [['dashboard', 'Home'], ['products', 'Products'], ['categories', 'Categories'], ['variations', 'Sizes & options']];
   app.innerHTML = `<div class="shell"><aside class="side"><div class="brand">Pioneer BMT<small>Admin</small></div>
     ${links.map(([k, l]) => `<a href="#/${k}" data-k="${k}">${l}</a>`).join('')}
     <a href="/" target="_blank" rel="noopener" style="margin-top:8px">View website ↗</a>

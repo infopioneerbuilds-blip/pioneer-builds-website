@@ -1,11 +1,14 @@
 import { COMPANY_INFO, CATEGORIES, PRODUCTS } from './data/products.js';
-import { SITE_URL, FAQS, getRouteSeo, getJsonLd } from './data/seo.js';
+import { SITE_URL, FAQS, getRouteSeo, getJsonLd, routeUrl } from './data/seo.js';
 import { loadRemoteCatalog } from './data/remote.js';
 import { assignProductSlugs, productPath } from './data/slugs.js';
 import { sanitizeHtml } from './lib/sanitize.js';
 import { initAnalytics, track, pageView } from './analytics.js';
+import './rtl.css';
+import { LANG, isAr, tr, trf, translateTree, localizeCatalog, stripLang, withLang } from './i18n.js';
 
 assignProductSlugs(PRODUCTS);   // every product gets a page address (/product/<slug>)
+if (isAr()) localizeCatalog(CATEGORIES, PRODUCTS);   // Arabic pages show the Arabic catalogue text
 
 // Web3Forms public access key (safe to ship in client code); mail goes to the address registered with it.
 const WEB3FORMS_KEY = import.meta.env.VITE_WEB3FORMS_KEY || 'a289feef-6c08-4bd5-927b-f353cf445e39';
@@ -166,6 +169,38 @@ const ICONS = {
 };
 
 // Application State
+// ---- Language (Arabic pages live under /ar) ----
+if (isAr()) {
+  document.documentElement.lang = 'ar';
+  document.documentElement.dir = 'rtl';
+  if (!document.getElementById('ar-font')) {
+    const l = document.createElement('link');
+    l.id = 'ar-font'; l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Noto+Kufi+Arabic:wght@500;600;700&display=swap';
+    document.head.appendChild(l);
+  }
+}
+
+window.switchLang = function() {
+  const here = stripLang(window.location.pathname.replace(/(.)\/$/, '$1'));
+  const next = isAr() ? 'en' : 'ar';
+  try { localStorage.setItem('pioneer_lang', next); } catch (e) { /* ignore */ }
+  window.location.href = withLang(here, next) + window.location.search + window.location.hash;
+};
+
+// EN / AR switch: the knob slides and the track shows the flag of the chosen language.
+function langToggle(extra = '') {
+  return `<button type="button" class="lang-toggle ${isAr() ? 'is-ar' : ''} ${extra}" onclick="switchLang()" role="switch" aria-checked="${isAr()}" aria-label="${isAr() ? 'Switch to English' : 'التبديل إلى العربية'}" data-no-translate>
+    <span class="lt-label lt-en">EN</span>
+    <span class="lt-track">
+      <svg class="lt-flag lt-flag-uk" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="60" height="30" fill="#012169"/><path d="M0 0L60 30M60 0L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0L60 30M60 0L0 30" stroke="#C8102E" stroke-width="2.5"/><path d="M30 0V30M0 15H60" stroke="#fff" stroke-width="10"/><path d="M30 0V30M0 15H60" stroke="#C8102E" stroke-width="6"/></svg>
+      <svg class="lt-flag lt-flag-ae" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="60" height="30" fill="#fff"/><rect x="15" width="45" height="10" fill="#00732F"/><rect x="15" y="20" width="45" height="10" fill="#000"/><rect width="16" height="30" fill="#FF0000"/></svg>
+      <span class="lt-knob"></span>
+    </span>
+    <span class="lt-label lt-ar">AR</span>
+  </button>`;
+}
+
 const state = {
   currentView: 'home', // 'home' | 'categories' | 'category' | 'product' | 'about' | 'contact' | 'cart'
   selectedCategory: null,
@@ -177,6 +212,15 @@ const state = {
 };
 
 // Cart LocalStorage Sync
+// Cart lines remember the product at the time they were added; show them in the page's language.
+function cartLine(item, en) {
+  const baseId = String(item.id).split('::')[0];
+  const base = PRODUCTS.find(x => x.id === baseId);
+  if (!base) return { name: item.name, spec: item.spec };
+  const variant = String(item.id).includes('::') ? ' - ' + String(item.id).split('::').slice(1).join('::') : '';
+  return { name: (en ? (base.enName || base.name) : base.name) + variant, spec: en ? (base.enSpec ?? base.spec) : base.spec };
+}
+
 function saveCart() {
   localStorage.setItem('pioneer_cart', JSON.stringify(state.cart));
 }
@@ -189,18 +233,18 @@ window.addToCartById = function(productId, quantity = 1) {
   if (product.variants && product.variants.length) {
     const sel = document.getElementById('var-' + product.id);
     const v = product.variants.find(x => x.name === (sel && sel.value));
-    if (!v) { showToast('Please choose an option first'); return; }
+    if (!v) { showToast(tr('Please choose an option first')); return; }
     cartId = `${product.id}::${v.name}`;
     item = { ...product, id: cartId, name: `${product.name} - ${v.name}`, image: v.image || product.image };
   }
   const existing = state.cart.find(i => i.id === cartId);
   if (existing) {
-    showToast(`"${item.name}" is already in your Cart!`);
+    showToast(trf('"{name}" is already in your Cart!', { name: item.name }));
   } else {
     state.cart.push({ ...item, qty: 1, note: '' });
     saveCart();
     track('add_to_cart', { item_id: product.id, item_name: item.name });
-    showToast(`Added "${item.name}" to your Cart!`);
+    showToast(trf('Added "{name}" to your Cart!', { name: item.name }));
     renderApp();
   }
 };
@@ -208,7 +252,7 @@ window.addToCartById = function(productId, quantity = 1) {
 window.removeFromCart = function(productId) {
   state.cart = state.cart.filter(item => item.id !== productId);
   saveCart();
-  showToast('Item removed from Cart');
+  showToast(tr('Item removed from Cart'));
   renderApp();
 };
 
@@ -262,8 +306,9 @@ function generateEmailCartUrl(clientName = '', clientPhone = '', customNotes = '
   } else {
     body += `CART ITEMS ORDERED:\n`;
     state.cart.forEach((item, index) => {
-      const specText = item.spec ? ` (${item.spec.replace(/\n/g, ', ')})` : '';
-      body += `${index + 1}. ${item.name}${specText}\n`;
+      const line = cartLine(item, true);
+      const specText = line.spec ? ` (${line.spec.replace(/\n/g, ', ')})` : '';
+      body += `${index + 1}. ${line.name}${specText}\n`;
       if (item.note) body += `   Note / Requirements: ${item.note}\n`;
       body += `\n`;
     });
@@ -284,8 +329,9 @@ function generateWhatsAppCartUrl(customNotes = '') {
   } else {
     text += `*SELECTED CART ITEMS:*\n`;
     state.cart.forEach((item, index) => {
-      const specText = item.spec ? ` (${item.spec.replace(/\n/g, ', ')})` : '';
-      text += `${index + 1}. *${item.name}*${specText}\n`;
+      const line = cartLine(item, true);
+      const specText = line.spec ? ` (${line.spec.replace(/\n/g, ', ')})` : '';
+      text += `${index + 1}. *${line.name}*${specText}\n`;
       if (item.note) text += `   _Note:_ ${item.note}\n`;
     });
   }
@@ -308,7 +354,7 @@ window.handleSendCartOrderEmail = async function(e) {
   const notes = notesEl ? notesEl.value.trim() : '';
 
   if (!name || !phone) {
-    showToast('Please enter your name and phone number');
+    showToast(tr('Please enter your name and phone number'));
     return;
   }
 
@@ -342,7 +388,7 @@ window.handleSendCartOrderEmail = async function(e) {
   const sent = await sendNotification(payload);
   if (sent) track('enquiry_email', { items: state.cart.length });
   if (sent) {
-    showToast('Order sent! Our sales team will get back to you shortly.');
+    showToast(tr('Order sent! Our sales team will get back to you shortly.'));
     state.cart = [];
     saveCart();
     renderApp();
@@ -352,7 +398,7 @@ window.handleSendCartOrderEmail = async function(e) {
   // The service did not confirm delivery: open the visitor's mail app instead,
   // and say so, rather than reporting an order that was never sent.
   window.open(generateEmailCartUrl(name, phone, notes), '_self');
-  showToast('Could not send automatically. Your email app has opened with the order ready to send.');
+  showToast(tr('Could not send automatically. Your email app has opened with the order ready to send.'));
   if (btnEl) {
     btnEl.disabled = false;
     btnEl.innerHTML = `<span>Submit Cart Order</span>`;
@@ -516,13 +562,13 @@ window.handleContactInquiry = async function(e) {
   btn.disabled = false;
   btn.textContent = 'Send Message';
   if (sent) {
-    showToast('Message sent! We will get back to you shortly.');
+    showToast(tr('Message sent! We will get back to you shortly.'));
     f.reset();
   } else {
     const subject = encodeURIComponent(`Pioneer BMT Inquiry - ${subjectLine || name}`);
     const body = encodeURIComponent(fields.map(([k, x]) => `${k}: ${x}`).join('\n'));
     window.open(`mailto:${COMPANY_INFO.emails[0]}?subject=${subject}&body=${body}`, '_self');
-    showToast('Could not send automatically. Your email app has opened with the message ready to send.');
+    showToast(tr('Could not send automatically. Your email app has opened with the message ready to send.'));
   }
 };
 
@@ -549,7 +595,7 @@ window.handleSendCartOrderWhatsApp = function(e) {
 
   const waUrl = generateWhatsAppCartUrl(notesCombo);
   window.open(waUrl, '_blank');
-  showToast('Opening WhatsApp sales desk...');
+  showToast(tr('Opening WhatsApp sales desk...'));
 };
 
 window.toggleMobileMenu = function() {
@@ -575,8 +621,9 @@ window.navigateTo = function(view, catSlug = null) {
   } else {
     targetPath = `/${view}`;
   }
+  targetPath = withLang(targetPath);
 
-  if (window.location.pathname === targetPath) {
+  if (window.location.pathname.replace(/(.)\/$/, '$1') === targetPath) {
     syncRouteFromPath();
     return;
   }
@@ -629,7 +676,7 @@ function waitForPageImages() {
 
 function syncRouteFromPath() {
   if (typeof closeLightbox === 'function') window.closeLightbox();
-  const pathname = window.location.pathname.replace(/\/$/, '') || '/';
+  const pathname = stripLang(window.location.pathname.replace(/\/$/, '') || '/');
 
   if (pathname === '/' || pathname === '') {
     state.currentView = 'home';
@@ -694,6 +741,7 @@ function renderHeader() {
           <li><a href="#" onclick="navigateTo('contact'); return false;" class="${state.currentView === 'contact' ? 'active' : ''}">CONTACT US</a></li>
         </ul>
         <div class="sticky-nav-actions">
+          ${langToggle()}
           <button class="sticky-icon-btn" onclick="openSearchModal()" title="Search Products">${ICONS.search}</button>
           <button class="sticky-icon-btn sticky-cart-btn" onclick="navigateTo('cart')" title="Cart">
             ${ICONS.cart}
@@ -737,6 +785,7 @@ function renderHeroSection() {
           <a href="#" onclick="navigateTo('contact'); return false;" class="immersive-pill">CONTACT US</a>
         </nav>
         <div class="immersive-top-actions">
+          ${langToggle('lt-on-dark')}
           <button class="immersive-icon-btn" onclick="openSearchModal()" title="Search Products">${ICONS.search}</button>
           <button class="immersive-icon-btn immersive-cart-btn" onclick="navigateTo('cart')" title="Cart">
             ${ICONS.cart}
@@ -1303,7 +1352,7 @@ function renderHomeView() {
 
 // PRODUCT CARD UTILITY
 function renderProductCard(p) {
-  const href = p.slug ? productPath(p) : '#';
+  const href = p.slug ? withLang(productPath(p)) : '#';
   const open = p.slug ? `onclick="navigateTo('product','${p.slug}'); return false;"` : '';
   return `
     <div class="product-card" id="prod-${p.id}">
@@ -1315,7 +1364,7 @@ function renderProductCard(p) {
         <p class="product-card-spec">${p.spec || '&nbsp;'}</p>
         ${p.slug ? `<a href="${href}" ${open} class="product-more">View details</a>` : ''}
         ${p.variants && p.variants.length ? `<select id="var-${p.id}" class="product-variant-select" aria-label="Choose option" style="width:100%;margin:0 0 10px;padding:8px;border:1px solid var(--color-border);border-radius:6px;font:inherit">
-          ${p.variants.map(v => `<option value="${String(v.name).replace(/"/g, '&quot;')}">${v.name}${v.availability === 'out_of_stock' ? ' (out of stock)' : v.availability === 'on_request' ? ' (on request)' : ''}</option>`).join('')}</select>` : ''}
+          ${p.variants.map(v => `<option value="${String(v.name).replace(/"/g, '&quot;')}">${v.name}${v.availability === 'out_of_stock' ? ' ' + tr('(out of stock)') : v.availability === 'on_request' ? ' ' + tr('(on request)') : ''}</option>`).join('')}</select>` : ''}
         <div class="product-card-footer">
           <button onclick="addToCartById('${p.id}')" class="product-add-btn">
             + Add to Cart
@@ -1427,7 +1476,7 @@ function renderProductView() {
   const rawDesc = p.descHtml ? sanitizeHtml(p.descHtml) : (p.desc ? `<p>${p.desc}</p>` : '');
   const descHtml = norm(rawDesc) && norm(rawDesc) !== norm(plainText(p.spec)) ? rawDesc : '';
   const specs = (p.specs || []).filter(x => x && x.label && x.value);
-  const waText = `Hello, I would like a quote for: ${plainText(p.name)}${p.spec ? ' (' + plainText(p.spec) + ')' : ''}\n${SITE_URL}${productPath(p)}`;
+  const waText = `Hello, I would like a quote for: ${plainText(p.enName || p.name)}${(p.enSpec ?? p.spec) ? ' (' + plainText(p.enSpec ?? p.spec) + ')' : ''}\n${SITE_URL}${productPath(p)}`;
   const related = PRODUCTS.filter(x => x.catId === p.catId && x.id !== p.id).slice(0, 4);
   const tds = p.tds && /^https?:\/\//i.test(p.tds) ? p.tds : null;
 
@@ -1452,20 +1501,20 @@ function renderProductView() {
             <h1 class="pp-title">${p.name}</h1>
             ${p.spec ? `<p class="pp-spec">${p.spec}</p>` : ''}
             <p class="pp-meta">Unit: <b>${p.unit || 'Unit'}</b> &nbsp;·&nbsp; Minimum order: <b>${p.minOrder || '1 Unit'}</b></p>
-            ${p.variants && p.variants.length ? `<label class="pp-label" for="var-${p.id}">Choose option</label>
+            ${p.variants && p.variants.length ? `<label class="pp-label" for="var-${p.id}">${tr('Choose option')}</label>
               <select id="var-${p.id}" class="pp-select" onchange="onProductVariant('${p.id}')">
-                ${p.variants.map(v => `<option value="${String(v.name).replace(/"/g, '&quot;')}">${v.name}${v.availability === 'out_of_stock' ? ' (out of stock)' : v.availability === 'on_request' ? ' (on request)' : ''}</option>`).join('')}</select>` : ''}
+                ${p.variants.map(v => `<option value="${String(v.name).replace(/"/g, '&quot;')}">${v.name}${v.availability === 'out_of_stock' ? ' ' + tr('(out of stock)') : v.availability === 'on_request' ? ' ' + tr('(on request)') : ''}</option>`).join('')}</select>` : ''}
             <div class="pp-actions">
               <button type="button" class="btn btn-primary" onclick="addToCartById('${p.id}')">+ Add to Cart</button>
               <a class="btn btn-whatsapp" href="https://wa.me/${COMPANY_INFO.whatsapp}?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener">${ICONS.whatsapp} Ask on WhatsApp</a>
             </div>
-            ${tds ? `<p><a class="pp-tds" href="${escHtml(tds)}" target="_blank" rel="noopener">Download data sheet (PDF)</a></p>` : ''}
+            ${tds ? `<p><a class="pp-tds" href="${escHtml(tds)}" target="_blank" rel="noopener">${tr('Download data sheet (PDF)')}</a></p>` : ''}
             ${descHtml ? `<div class="pp-desc"><h2>About this product</h2>${descHtml}</div>` : ''}
             ${specs.length ? `<div class="pp-specs"><h2>Specifications</h2><table>${specs.map(x => `<tr><th>${escHtml(x.label)}</th><td>${escHtml(x.value)}</td></tr>`).join('')}</table></div>` : ''}
           </div>
         </div>
 
-        ${related.length ? `<section class="pp-related"><h2 class="section-title" style="font-size:26px">More${cat ? ' in ' + cat.name : ''}</h2>
+        ${related.length ? `<section class="pp-related"><h2 class="section-title" style="font-size:26px">${cat ? trf('More in {name}', { name: cat.name }) : tr('More')}</h2>
           <div class="product-grid">${related.map(x => renderProductCard(x)).join('')}</div></section>` : ''}
       </div>
     </div>
@@ -1599,10 +1648,10 @@ function renderCartView() {
                 <li class="ct-item">
                   <div class="ct-item-top">
                     <div>
-                      <strong>${item.name}</strong>
-                      ${item.spec ? `<span class="ct-spec">${item.spec.replace(/\n/g, ', ')}</span>` : ''}
+                      <strong>${cartLine(item).name}</strong>
+                      ${cartLine(item).spec ? `<span class="ct-spec">${cartLine(item).spec.replace(/\n/g, ', ')}</span>` : ''}
                     </div>
-                    <button type="button" class="ct-remove" onclick="removeFromCart('${item.id}')" aria-label="Remove ${item.name}">Remove</button>
+                    <button type="button" class="ct-remove" onclick="removeFromCart('${item.id}')" aria-label="Remove ${cartLine(item).name}">Remove</button>
                   </div>
                   <input type="text" class="ct-note" value="${item.note || ''}" placeholder="Add size, quantity or specifications"
                     oninput="updateCartItemNote('${item.id}', this.value)">
@@ -2186,7 +2235,7 @@ function renderFooter() {
         </div>
 
         <div class="footer-bottom">
-          <div>© ${new Date().getFullYear()} Pioneer Building Materials Trading LLC. All rights reserved.</div>
+          <div>${trf('© {year} Pioneer Building Materials Trading LLC. All rights reserved.', { year: new Date().getFullYear() })}</div>
         </div>
       </div>
     </footer>
@@ -2201,7 +2250,7 @@ function searchProducts(query) {
   PRODUCTS.forEach(p => {
     const cat = CATEGORIES.find(c => c.id === p.catId);
     const name = p.name.toLowerCase();
-    const haystack = [p.name, p.spec, p.desc, p.badge, cat && cat.name].filter(Boolean).join(' ').toLowerCase();
+    const haystack = [p.name, p.enName, p.spec, p.enSpec, p.desc, p.badge, cat && cat.name, cat && cat.enName].filter(Boolean).join(' ').toLowerCase();
     if (!words.every(w => haystack.includes(w))) return;
     scored.push({ p, score: words.every(w => name.includes(w)) ? 0 : 1 });
   });
@@ -2339,6 +2388,7 @@ function renderMobileSidebar() {
         </nav>
 
         <div class="mobile-sidebar-footer">
+          <div class="msf-lang">${langToggle()}</div>
           <span class="msf-label">Talk to our sales team</span>
           <a href="tel:${COMPANY_INFO.phones[0].replace(/\s+/g, '')}" class="msf-btn msf-call">
             ${ICONS.phone} <span>${COMPANY_INFO.phones[0]}</span>
@@ -2374,8 +2424,8 @@ function setMeta(selector, attr, value, create) {
 }
 
 function applySeo(route) {
-  const seo = getRouteSeo(route);
-  const url = `${SITE_URL}${route.path === '/' ? '/' : route.path}`;
+  const seo = getRouteSeo(route, LANG);
+  const url = routeUrl(route.path, LANG);
   document.title = seo.title;
   setMeta('meta[name="description"]', 'content', seo.description, { tag: 'meta', attrs: { name: 'description' } });
   setMeta('meta[name="robots"]', 'content', seo.robots, { tag: 'meta', attrs: { name: 'robots' } });
@@ -2386,7 +2436,15 @@ function applySeo(route) {
     setMeta(`meta[name="${k}"]`, 'content', v, { tag: 'meta', attrs: { name: k } }));
 
   document.head.querySelectorAll('script[data-seo], script#ld-default').forEach(n => n.remove());
-  getJsonLd(route).forEach(block => {
+  // The same page in the other language, for search engines.
+  document.head.querySelectorAll('link[rel="alternate"][hreflang]').forEach(n => n.remove());
+  if (seo.robots.startsWith('index')) {
+    [['en', routeUrl(route.path, 'en')], ['ar', routeUrl(route.path, 'ar')], ['x-default', routeUrl(route.path, 'en')]].forEach(([l, href]) => {
+      const a = document.createElement('link'); a.rel = 'alternate'; a.hreflang = l; a.href = href; document.head.appendChild(a);
+    });
+  }
+  setMeta('meta[property="og:locale"]', 'content', LANG === 'ar' ? 'ar_AE' : 'en_AE', { tag: 'meta', attrs: { property: 'og:locale' } });
+  getJsonLd(route, LANG).forEach(block => {
     const tag = document.createElement('script');
     tag.type = 'application/ld+json';
     tag.setAttribute('data-seo', '');
@@ -2401,7 +2459,7 @@ function makeLinksCrawlable() {
     const m = a.getAttribute('onclick').match(/navigateTo\('([a-z]+)'(?:,\s*'([^']+)')?\)/);
     if (!m) return;
     const [, view, slug] = m;
-    a.setAttribute('href', slug ? (view === 'product' ? `/product/${slug}` : `/category/${slug}`) : view === 'home' ? '/' : `/${view}`);
+    a.setAttribute('href', withLang(slug ? (view === 'product' ? `/product/${slug}` : `/category/${slug}`) : view === 'home' ? '/' : `/${view}`));
   });
 }
 
@@ -2425,12 +2483,14 @@ function renderApp() {
 
   app.innerHTML = `
     ${renderHeader()}
-    <main class="${mainClass}">${(state.currentView === 'home' || state.currentView === 'about') ? `<h1 class="sr-only">${getRouteSeo(currentSeoRoute()).h1}</h1>` : ''}${bodyHtml}</main>
+    <main class="${mainClass}">${(state.currentView === 'home' || state.currentView === 'about') ? `<h1 class="sr-only">${getRouteSeo(currentSeoRoute(), LANG).h1}</h1>` : ''}${bodyHtml}</main>
     ${renderFooter()}
     ${renderSearchModal()}
     ${renderFloatingWhatsApp()}
     ${renderMobileSidebar()}
   `;
+
+  if (isAr()) translateTree(app);
 
   // Initialize Swipers after DOM update
   initSwipers();
@@ -2597,7 +2657,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let late = false;
   const remote = import('./lib/supabase.js')
     .then(m => loadRemoteCatalog(m.supabase, CATEGORIES, PRODUCTS))
-    .then(ok => { if (ok) assignProductSlugs(PRODUCTS); return ok; });
+    .then(ok => { if (ok) { assignProductSlugs(PRODUCTS); if (isAr()) localizeCatalog(CATEGORIES, PRODUCTS); } return ok; });
   try {
     await Promise.race([remote, new Promise(r => setTimeout(() => { late = true; r(); }, 3000))]);
   } catch (err) { /* keep static catalogue */ }

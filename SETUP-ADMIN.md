@@ -55,3 +55,10 @@ Every product has its own page at `/product/<slug>` (the slug is the "page addre
 - A product you add or edit in the admin is live at its page within seconds (the page reads the live catalogue).
 - The search-engine copy of each page (static HTML, sitemap entry, structured data) is written at build time, so it appears after the next Vercel deploy. The admin triggers that rebuild by itself after catalogue changes (batched, at most one every couple of minutes) once you create a Deploy Hook in Vercel (Settings → Git → Deploy Hooks, branch main) and save its URL as the server-only variable `VERCEL_DEPLOY_HOOK_URL`. The dashboard also has a "Refresh website pages now" button.
 - Changing a product's slug changes its address; the old address stops working.
+
+## Arabic site (/ar)
+
+1. Run `supabase/arabic.sql` once in the Supabase SQL editor (adds the Arabic columns).
+2. Fill the Arabic text for the existing catalogue: `node --env-file=.env.local scripts/seed-arabic.mjs` (only fills empty fields, safe to re-run).
+3. In Vercel add `GEMINI_API_KEY` (and optionally `GEMINI_API_KEY_FALLBACK`) so the admin can translate new or edited products and categories automatically, then redeploy.
+4. After changing `src/styles.css`, run `node scripts/gen-rtl.mjs` to refresh the right-to-left styles (`src/rtl.css`).

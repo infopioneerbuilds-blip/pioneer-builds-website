@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase.js';
-import { esc, $, $$, modal, confirmBox, toast, slugify, uploadImage, uploadPdf, richText, logActivity, csvEscape, parseCsv, download } from './ui.js';
+import { esc, $, $$, modal, confirmBox, toast, slugify, uploadImage, uploadPdf, richText, logActivity, csvEscape, parseCsv, download, translateToArabic } from './ui.js';
 
 const PAGE = 50;
 const STATUSES = ['draft', 'published', 'hidden'];
@@ -149,7 +149,7 @@ export async function productForm(root, id) {
   ]);
   if (!prod) { root.innerHTML = '<p class="err">Product not found.</p>'; return; }
 
-  const state = { images: [...(prod.images || [])], specs: [...(prod.specs || [])], tds: prod.tds_url || '', variants: vars.map((v) => ({ ...v })), removed: [] };
+  const state = { images: [...(prod.images || [])], specs: [...(prod.specs || [])], specsAr: [...(prod.specs_ar || [])], tds: prod.tds_url || '', variants: vars.map((v) => ({ ...v })), removed: [] };
   const catOpts = cats.filter((c) => !c.parent_id).flatMap((p) => [p, ...cats.filter((c) => c.parent_id === p.id)])
     .map((c) => `<option value="${c.id}">${c.parent_id ? '↳ ' : ''}${esc(c.name)}</option>`).join('');
 
@@ -165,6 +165,16 @@ export async function productForm(root, id) {
       <div class="grid2"><label class="f"><span>Unit</span><input id="unit" value="${esc(prod.unit || 'Unit')}"></label>
         <label class="f"><span>Minimum order</span><input id="minorder" value="${esc(prod.min_order || '1 Unit')}"></label></div>
       <div class="f"><span style="font-weight:600;font-size:12px">Description</span><div id="rte"></div></div></div>
+    <div class="card ar-card"><h2>Arabic version <span class="ar-title">النسخة العربية</span> <small class="muted">shown on the Arabic site (/ar). Empty fields are translated automatically when you save.</small></h2>
+      <div class="row auto" style="margin-bottom:10px"><button type="button" class="btn" id="artr">Translate from English</button><button type="button" class="btn" id="artr-all">Re-translate everything</button><span class="muted" id="arnote"></span></div>
+      <div dir="rtl" class="ar-fields">
+        <label class="f"><span>الاسم</span><input id="aname" value="${esc(prod.name_ar || '')}"></label>
+        <label class="f"><span>السطر المختصر</span><input id="aspec" value="${esc(prod.spec_ar || '')}"></label>
+        <div class="f"><span style="font-weight:600;font-size:12px">الوصف</span><div id="arte"></div></div>
+        <div class="f"><span style="font-weight:600;font-size:12px">المواصفات</span><div id="arspecs"></div><button type="button" class="btn sm" id="aaddspec">+ إضافة صف</button></div>
+        <label class="f"><span>عنوان الصفحة (SEO)</span><input id="aseot" value="${esc(prod.seo_title_ar || '')}" maxlength="70"></label>
+        <label class="f"><span>وصف الصفحة (SEO)</span><input id="aseod" value="${esc(prod.seo_description_ar || '')}" maxlength="170"></label>
+      </div></div>
     <div class="card"><h2>Photos <small class="muted">(first photo is the main one; images are resized and converted to WebP automatically)</small></h2><div class="photos" id="photos"></div></div>
     <div class="card"><h2>Specifications</h2><div id="specs"></div><button class="btn sm" id="addspec">+ Add row</button>
       <h3>Technical data sheet (PDF)</h3><div class="row auto"><span id="tdsname" class="muted"></span><input type="file" id="tds" accept="application/pdf" style="width:auto"><button class="btn sm dng" id="tdsrm">Remove</button></div></div>
@@ -178,6 +188,49 @@ export async function productForm(root, id) {
   $('#cat', root).value = prod.category_id || '';
   $('#status', root).value = prod.status; $('#feat', root).value = String(!!prod.is_featured);
   const rte = richText(prod.description || ''); $('#rte', root).appendChild(rte.el);
+  const rteAr = richText(prod.description_ar || '', 'وصف المنتج...'); $('#arte', root).appendChild(rteAr.el);
+
+  // Arabic specs rows + Gemini translation
+  const drawSpecsAr = () => {
+    $('#arspecs', root).innerHTML = state.specsAr.map((s, i) => `<div class="row" style="margin-bottom:6px"><input data-asl="${i}" placeholder="العنوان" value="${esc(s.label)}"><input data-asv="${i}" placeholder="القيمة" value="${esc(s.value)}"><button type="button" class="btn sm dng" data-asx="${i}" style="flex:none;min-width:0">✕</button></div>`).join('');
+    $$('[data-asl]', root).forEach((i) => (i.oninput = () => (state.specsAr[+i.dataset.asl].label = i.value)));
+    $$('[data-asv]', root).forEach((i) => (i.oninput = () => (state.specsAr[+i.dataset.asv].value = i.value)));
+    $$('[data-asx]', root).forEach((b) => (b.onclick = () => { state.specsAr.splice(+b.dataset.asx, 1); drawSpecsAr(); }));
+  };
+  drawSpecsAr();
+  $('#aaddspec', root).onclick = () => { state.specsAr.push({ label: '', value: '' }); drawSpecsAr(); };
+
+  // Fills the Arabic fields from the English ones. Only empty fields unless `overwrite`.
+  const arabicFromEnglish = async (overwrite) => {
+    const cur = { name: $('#aname', root).value.trim(), spec: $('#aspec', root).value.trim(), desc: rteAr.value.replace(/<[^>]+>/g, '').trim(), seot: $('#aseot', root).value.trim(), seod: $('#aseod', root).value.trim() };
+    const items = [];
+    const add = (id, text, html) => { if (text && String(text).trim()) items.push({ id, text, html }); };
+    if (overwrite || !cur.name) add('name', $('#name', root).value.trim());
+    if (overwrite || !cur.spec) add('spec', $('#spec', root).value.trim());
+    if (overwrite || !cur.desc) add('desc', rte.value, true);
+    if (overwrite || !cur.seot) add('seot', $('#seot', root).value.trim());
+    if (overwrite || !cur.seod) add('seod', $('#seod', root).value.trim());
+    const specRows = state.specs.filter((s) => s.label.trim() && s.value.trim());
+    const doSpecs = specRows.length && (overwrite || !state.specsAr.some((s) => s.label || s.value));
+    if (doSpecs) specRows.forEach((s, i) => { add('sl' + i, s.label); add('sv' + i, s.value); });
+    if (!items.length) return 0;
+    const t = await translateToArabic(items);
+    if (t.name) $('#aname', root).value = t.name;
+    if (t.spec) $('#aspec', root).value = t.spec;
+    if (t.desc) rteAr.setHtml(t.desc);
+    if (t.seot) $('#aseot', root).value = t.seot;
+    if (t.seod) $('#aseod', root).value = t.seod;
+    if (doSpecs) { state.specsAr = specRows.map((s, i) => ({ label: t['sl' + i] || '', value: t['sv' + i] || '' })).filter((s) => s.label || s.value); drawSpecsAr(); }
+    return Object.keys(t).length;
+  };
+  const runTranslate = async (overwrite) => {
+    if (overwrite && !(await confirmBox('Replace the Arabic text with a fresh translation of the English? Anything you typed in Arabic will be overwritten.', 'Re-translate'))) return;
+    const note = $('#arnote', root); note.textContent = 'Translating...';
+    try { const n = await arabicFromEnglish(overwrite); note.textContent = n ? 'Done. Please read the Arabic before you save.' : 'Nothing to translate (the Arabic is already filled in).'; }
+    catch (err) { note.textContent = ''; toast(err.message, true); }
+  };
+  $('#artr', root).onclick = () => runTranslate(false);
+  $('#artr-all', root).onclick = () => runTranslate(true);
   if (isNew) $('#name', root).addEventListener('input', (e) => { if (!$('#slug', root).dataset.t) $('#slug', root).value = slugify(e.target.value); });
   $('#slug', root).addEventListener('input', () => { $('#slug', root).dataset.t = 1; });
 
@@ -269,6 +322,9 @@ export async function productForm(root, id) {
     if (!name) return toast('Name is required', true);
     if (state.variants.some((v) => !v.name.trim())) return toast('Every variation needs a name', true);
     ev.target.disabled = true;
+    // Anything still empty in Arabic is translated now, so a new product is bilingual without extra clicks.
+    let arNote = '';
+    try { await arabicFromEnglish(false); } catch (err) { arNote = err.message; }
     const row = {
       name, slug: slugify($('#slug', root).value || name), category_id: $('#cat', root).value || null,
       brand: $('#brand', root).value.trim() || null, status: $('#status', root).value, is_featured: $('#feat', root).value === 'true',
@@ -276,14 +332,18 @@ export async function productForm(root, id) {
       description: rte.value || null, images: state.images, specs: state.specs.filter((s) => s.label.trim() && s.value.trim()),
       tds_url: state.tds || null, seo_title: $('#seot', root).value.trim() || null, seo_description: $('#seod', root).value.trim() || null
     };
+    const arRow = {
+      name_ar: $('#aname', root).value.trim() || null, spec_ar: $('#aspec', root).value.trim() || null, description_ar: rteAr.value.replace(/<[^>]+>/g, '').trim() ? rteAr.value : null,
+      specs_ar: state.specsAr.filter((s) => s.label.trim() && s.value.trim()), seo_title_ar: $('#aseot', root).value.trim() || null, seo_description_ar: $('#aseod', root).value.trim() || null
+    };
     try {
       let pid = id;
-      if (isNew) {
-        const { data, error } = await supabase.from('products').insert(row).select('id').single();
-        if (error) throw error; pid = data.id;
-      } else {
-        const { error } = await supabase.from('products').update(row).eq('id', id); if (error) throw error;
-      }
+      // If the Arabic columns are not in the database yet, still save the English and say so.
+      const write = async (r) => (isNew ? supabase.from('products').insert(r).select('id').single() : supabase.from('products').update(r).eq('id', id));
+      let res = await write({ ...row, ...arRow });
+      if (res.error && /_ar\b|column/i.test(res.error.message)) { res = await write(row); arNote = arNote || 'Saved without Arabic: the database has not been updated for Arabic yet.'; }
+      if (res.error) throw res.error;
+      if (isNew) pid = res.data.id;
       if (state.removed.length) { const { error } = await supabase.from('product_variants').delete().in('id', state.removed); if (error) throw error; }
       for (const [i, v] of state.variants.entries()) {
         const vr = { product_id: pid, name: v.name.trim(), sku: (v.sku || '').trim() || null, attributes: v.attributes || {}, image_url: v.image_url || null,
@@ -294,7 +354,7 @@ export async function productForm(root, id) {
       }
       state.removed = [];
       logActivity(isNew ? 'create' : 'update', 'product', pid, name);
-      toast('Product saved');
+      toast(arNote ? `Product saved. ${arNote}` : 'Product saved', !!arNote && /database/.test(arNote));
       if (isNew) location.hash = `#/products/${pid}`; else ev.target.disabled = false;
     } catch (err) {
       ev.target.disabled = false;

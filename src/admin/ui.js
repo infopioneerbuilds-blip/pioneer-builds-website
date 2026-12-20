@@ -118,7 +118,24 @@ export function richText(initial = '', placeholder = 'Describe the product...') 
     else document.execCommand(c, false, b.dataset.v || null);
   }));
   ed.addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
-  return { el: wrap, get value() { return sanitizeHtml(ed.innerHTML); } };
+  return { el: wrap, get value() { return sanitizeHtml(ed.innerHTML); }, setHtml(h) { ed.innerHTML = sanitizeHtml(h || ''); } };
+}
+
+// ---- Arabic: Gemini translation through /api/translate (keys stay on the server).
+// items: [{ id, text, html? }] -> { id: arabicText }. Throws a readable Error when it cannot translate.
+export async function translateToArabic(items) {
+  const list = items.filter((i) => i && String(i.text || '').trim());
+  if (!list.length) return {};
+  const { data: { session } } = await supabase.auth.getSession();
+  let r;
+  try {
+    r = await fetch('/api/translate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${session?.access_token || ''}` }, body: JSON.stringify({ items: list }) });
+  } catch { throw new Error('Could not reach the translation service. Check your internet connection.'); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 501) throw new Error('Automatic Arabic is not switched on yet. Ask your developer to add the Gemini key in Vercel.');
+  if (r.status === 403) throw new Error('Your account is not allowed to translate.');
+  if (!r.ok) throw new Error('Translation failed. You can type the Arabic yourself and try again later.');
+  return j.translations || {};
 }
 
 export function csvEscape(v) { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }

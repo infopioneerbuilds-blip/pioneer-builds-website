@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase.js';
-import { esc, $, $$, modal, confirmBox, toast, slugify, uploadImage, logActivity } from './ui.js';
+import { esc, $, $$, modal, confirmBox, toast, slugify, uploadImage, logActivity, translateToArabic } from './ui.js';
 
 export async function categoriesView(root) {
   root.innerHTML = `<div class="top"><h1>Categories</h1><button class="btn pri" id="add">+ New category</button></div><div class="card" id="tree">Loading...</div>`;
@@ -83,6 +83,14 @@ function edit(cat, parentId, done, allCats) {
       <div class="f"><span style="font-weight:600;font-size:12px">Cover image</span><br>
         <img id="cv" class="thumb" style="width:120px;height:80px;margin:6px 0;${c.cover_image ? '' : 'display:none'}" src="${esc(c.cover_image || '')}" alt="">
         <input type="file" id="file" accept="image/jpeg,image/png,image/webp"></div>
+      <h3 style="margin:14px 0 6px">Arabic <span class="ar-title">العربية</span> <small class="muted">(empty fields are translated automatically on save)</small></h3>
+      <div dir="rtl">
+        <label class="f"><span>الاسم</span><input name="name_ar" value="${esc(c.name_ar || '')}"></label>
+        <label class="f"><span>الشعار</span><input name="tagline_ar" value="${esc(c.tagline_ar || '')}"></label>
+        <label class="f"><span>الوصف</span><textarea name="description_ar" rows="3">${esc(c.description_ar || '')}</textarea></label>
+        <div class="grid2"><label class="f"><span>عنوان SEO</span><input name="seo_title_ar" value="${esc(c.seo_title_ar || '')}"></label>
+        <label class="f"><span>وصف SEO</span><input name="seo_description_ar" value="${esc(c.seo_description_ar || '')}"></label></div>
+      </div>
       <div class="grid2">
         <label class="f"><span>SEO title</span><input name="seo_title" value="${esc(c.seo_title || '')}"></label>
         <label class="f"><span>SEO description</span><input name="seo_description" value="${esc(c.seo_description || '')}"></label>
@@ -117,10 +125,22 @@ function edit(cat, parentId, done, allCats) {
       seo_title: f.seo_title.value.trim() || null, seo_description: f.seo_description.value.trim() || null
     };
     $('#save', m.el).disabled = true;
-    const q = cat ? supabase.from('categories').update(row).eq('id', cat.id) : supabase.from('categories').insert(row);
-    const { error } = await q;
+    // Fill empty Arabic fields with Gemini so the Arabic site always has the new text.
+    const ar = { name_ar: f.name_ar.value.trim(), tagline_ar: f.tagline_ar.value.trim(), description_ar: f.description_ar.value.trim(), seo_title_ar: f.seo_title_ar.value.trim(), seo_description_ar: f.seo_description_ar.value.trim() };
+    let arNote = '';
+    try {
+      const want = [['name_ar', row.name], ['tagline_ar', row.tagline], ['description_ar', row.description], ['seo_title_ar', row.seo_title], ['seo_description_ar', row.seo_description]]
+        .filter(([k, src]) => !ar[k] && src).map(([k, src]) => ({ id: k, text: src }));
+      if (want.length) Object.assign(ar, await translateToArabic(want));
+    } catch (err) { arNote = err.message; }
+    const arRow = Object.fromEntries(Object.entries(ar).map(([k, v]) => [k, v || null]));
+    let { error } = await (cat ? supabase.from('categories').update({ ...row, ...arRow }).eq('id', cat.id) : supabase.from('categories').insert({ ...row, ...arRow }));
+    if (error && /_ar\b|column/i.test(error.message)) {   // database not updated for Arabic yet: keep the English save working
+      ({ error } = await (cat ? supabase.from('categories').update(row).eq('id', cat.id) : supabase.from('categories').insert(row)));
+      arNote = arNote || 'Saved without Arabic: the database has not been updated for Arabic yet.';
+    }
     if (error) { $('#save', m.el).disabled = false; return toast(error.message.includes('duplicate') ? 'That URL slug is already used' : error.message, true); }
     logActivity(cat ? 'update' : 'create', 'category', cat?.id, row.name);
-    toast('Saved'); m.close(); done();
+    toast(arNote ? `Saved. ${arNote}` : 'Saved', !!arNote && /database/.test(arNote)); m.close(); done();
   };
 }

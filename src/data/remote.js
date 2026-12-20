@@ -23,7 +23,8 @@ export async function loadRemoteCatalog(client, CATEGORIES, PRODUCTS) {
     id: keyOf(x), name: t(x.name), slug: x.slug, oldSlug: x.old_slug || undefined, coverImage: t(x.cover_image || '/cover.webp'),
     icon: x.icon, tagline: t(x.tagline) || '', description: t(x.description) || '', accent: x.accent || '#b91c1c',
     seoTitle: x.seo_title, seoDescription: x.seo_description, itemCount: 0,
-    subs: c.data.filter((s) => s.parent_id === x.id).map((s) => ({ id: s.id, name: t(s.name), slug: s.slug }))
+    ar: { name: t(x.name_ar) || '', tagline: t(x.tagline_ar) || '', description: t(x.description_ar) || '', seoTitle: x.seo_title_ar || '', seoDescription: x.seo_description_ar || '' },
+    subs: c.data.filter((s) => s.parent_id === x.id).map((s) => ({ id: s.id, name: t(s.name), slug: s.slug, ar: { name: t(s.name_ar) || '' } }))
   }));
   const catByKey = Object.fromEntries(cats.map((x) => [x.id, x]));
 
@@ -35,7 +36,9 @@ export async function loadRemoteCatalog(client, CATEGORIES, PRODUCTS) {
       id: keyOf(x), catId: keyOf(root), subId: root.id !== cat.id ? cat.id : null, name: t(x.name), spec: t(x.spec) || '',
       unit: x.unit || 'Unit', minOrder: x.min_order || '1 Unit', image: t(x.images?.[0] || '/cover.webp'), images: x.images || [],
       badge: t(x.brand || x.name), featured: !!x.is_featured, desc: t(strip(x.description) || x.spec || ''), descHtml: x.description || '',
-      specs: x.specs || [], tds: x.tds_url || null, slug: x.slug, brand: t(x.brand) || '', seoTitle: x.seo_title || '', seoDescription: x.seo_description || '', variants
+      specs: x.specs || [], tds: x.tds_url || null, slug: x.slug,
+      ar: { name: t(x.name_ar) || '', spec: t(x.spec_ar) || '', descriptionHtml: x.description_ar || '', description: t(strip(x.description_ar)) || '', specs: Array.isArray(x.specs_ar) ? x.specs_ar : [], seoTitle: x.seo_title_ar || '', seoDescription: x.seo_description_ar || '' },
+      brand: t(x.brand) || '', seoTitle: x.seo_title || '', seoDescription: x.seo_description || '', variants
     };
     catByKey[out.catId].itemCount++;
     return out;
