@@ -166,7 +166,7 @@ export async function productForm(root, id) {
         <label class="f"><span>Minimum order</span><input id="minorder" value="${esc(prod.min_order || '1 Unit')}"></label></div>
       <div class="f"><span style="font-weight:600;font-size:12px">Description</span><div id="rte"></div></div></div>
     <div class="card ar-card"><h2>Arabic version <span class="ar-title">النسخة العربية</span> <small class="muted">shown on the Arabic site (/ar). Empty fields are translated automatically when you save.</small></h2>
-      <div class="row auto" style="margin-bottom:10px"><button type="button" class="btn" id="artr">Translate from English</button><button type="button" class="btn" id="artr-all">Re-translate everything</button><span class="muted" id="arnote"></span></div>
+      <div class="row auto" style="margin-bottom:10px"><button type="button" class="btn" id="artr">Translate from English</button><button type="button" class="btn" id="artr-all">Re-translate everything</button><span class="muted" id="arnote">${prod.name_ar ? 'Please read the Arabic and correct anything that is not right. Your corrections are kept and never overwritten automatically.' : ''}</span></div>
       <div dir="rtl" class="ar-fields">
         <label class="f"><span>الاسم</span><input id="aname" value="${esc(prod.name_ar || '')}"></label>
         <label class="f"><span>السطر المختصر</span><input id="aspec" value="${esc(prod.spec_ar || '')}"></label>
@@ -332,6 +332,13 @@ export async function productForm(root, id) {
       description: rte.value || null, images: state.images, specs: state.specs.filter((s) => s.label.trim() && s.value.trim()),
       tds_url: state.tds || null, seo_title: $('#seot', root).value.trim() || null, seo_description: $('#seod', root).value.trim() || null
     };
+    // Not live until the Arabic exists: if it could not be produced, keep the product as a draft.
+    const arText = (h) => String(h || '').replace(/<[^>]+>/g, '').trim();
+    const arMissing = !$('#aname', root).value.trim() || (arText(rte.value) && !arText(rteAr.value));
+    if (row.status === 'published' && arMissing) {
+      row.status = 'draft'; $('#status', root).value = 'draft';
+      arNote = (arNote ? arNote + ' ' : '') + 'Saved as a DRAFT because the Arabic version is not ready. Fill in the Arabic (or press "Translate from English") and publish again.';
+    }
     const arRow = {
       name_ar: $('#aname', root).value.trim() || null, spec_ar: $('#aspec', root).value.trim() || null, description_ar: rteAr.value.replace(/<[^>]+>/g, '').trim() ? rteAr.value : null,
       specs_ar: state.specsAr.filter((s) => s.label.trim() && s.value.trim()), seo_title_ar: $('#aseot', root).value.trim() || null, seo_description_ar: $('#aseod', root).value.trim() || null
@@ -354,7 +361,7 @@ export async function productForm(root, id) {
       }
       state.removed = [];
       logActivity(isNew ? 'create' : 'update', 'product', pid, name);
-      toast(arNote ? `Product saved. ${arNote}` : 'Product saved', !!arNote && /database/.test(arNote));
+      toast(arNote ? `Product saved. ${arNote}` : 'Product saved', !!arNote && /database|DRAFT/.test(arNote));
       if (isNew) location.hash = `#/products/${pid}`; else ev.target.disabled = false;
     } catch (err) {
       ev.target.disabled = false;
