@@ -46,7 +46,7 @@ async function isAdmin(authHeader) {
   return rows[0]?.role === 'admin';
 }
 
-const rows = (rep) => (rep?.rows || []).map((r) => [...r.dimensionValues.map((d) => d.value), ...r.metricValues.map((m) => Number(m.value))]);
+const rows = (rep) => (rep?.rows || []).map((r) => [...(r.dimensionValues || []).map((d) => d.value), ...(r.metricValues || []).map((m) => Number(m.value))]);   // totals have no dimension columns
 
 async function load(token) {
   const base = `https://analyticsdata.googleapis.com/v1beta/properties/${PROPERTY}`;
