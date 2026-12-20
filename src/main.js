@@ -628,6 +628,7 @@ function waitForPageImages() {
 }
 
 function syncRouteFromPath() {
+  if (typeof closeLightbox === 'function') window.closeLightbox();
   const pathname = window.location.pathname.replace(/\/$/, '') || '/';
 
   if (pathname === '/' || pathname === '') {
@@ -1335,6 +1336,78 @@ window.setProductImage = function(btn) {
   document.querySelectorAll('.pp-thumb').forEach(b => b.classList.toggle('active', b === btn));
 };
 
+// Photo viewer: enlarge, zoom, step through the product's photos, close.
+let lb = { list: [], i: 0, zoom: false };
+function lbKey(e) {
+  if (e.key === 'Escape') closeLightbox();
+  else if (e.key === 'ArrowRight') lbStep(1);
+  else if (e.key === 'ArrowLeft') lbStep(-1);
+}
+function drawLightbox() {
+  let el = document.getElementById('pp-lightbox');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'pp-lightbox';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'Photo viewer');
+    document.body.appendChild(el);
+    let x0 = null;
+    el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+    el.addEventListener('touchend', e => {
+      if (x0 === null || lb.zoom) return;
+      const dx = e.changedTouches[0].clientX - x0; x0 = null;
+      if (Math.abs(dx) > 50) lbStep(dx < 0 ? 1 : -1);
+    });
+  }
+  const many = lb.list.length > 1;
+  el.innerHTML = `
+    <button type="button" class="lb-btn lb-close" onclick="closeLightbox()" aria-label="Close photo viewer">&times;</button>
+    ${many ? `<button type="button" class="lb-btn lb-prev" onclick="lbStep(-1)" aria-label="Previous photo">&#8249;</button><button type="button" class="lb-btn lb-next" onclick="lbStep(1)" aria-label="Next photo">&#8250;</button>` : ''}
+    <div class="lb-stage" onclick="if(event.target===this) closeLightbox()">
+      <img class="lb-img ${lb.zoom ? 'zoomed' : ''}" src="${escHtml(lb.list[lb.i])}" alt="" onclick="toggleLightboxZoom(event)" onmousemove="lbPan(event)">
+    </div>
+    <div class="lb-foot">${many ? `${lb.i + 1} / ${lb.list.length} &nbsp;·&nbsp; ` : ''}${lb.zoom ? 'Click to zoom out' : 'Click the photo to zoom'} &nbsp;·&nbsp; Esc to close</div>`;
+}
+window.openLightbox = function() {
+  const main = document.getElementById('pp-main');
+  if (!main) return;
+  const cur = main.getAttribute('src');
+  let list = [...document.querySelectorAll('.pp-thumb')].map(b => b.dataset.src);
+  let i = list.indexOf(cur);
+  if (i < 0) { list = [cur, ...list]; i = 0; }
+  lb = { list, i, zoom: false };
+  drawLightbox();
+  document.addEventListener('keydown', lbKey);
+  document.body.style.overflow = 'hidden';
+};
+window.closeLightbox = function() {
+  const el = document.getElementById('pp-lightbox');
+  if (el) el.remove();
+  document.removeEventListener('keydown', lbKey);
+  document.body.style.overflow = '';
+};
+window.lbStep = function(d) {
+  lb.i = (lb.i + d + lb.list.length) % lb.list.length;
+  lb.zoom = false;
+  drawLightbox();
+};
+window.toggleLightboxZoom = function(e) {
+  lb.zoom = !lb.zoom;
+  drawLightbox();
+  if (lb.zoom) lbPan(e);
+};
+window.lbPan = function(e) {
+  if (!lb.zoom) return;
+  const img = document.querySelector('#pp-lightbox .lb-img');
+  const stage = document.querySelector('#pp-lightbox .lb-stage');
+  if (!img || !stage) return;
+  const r = stage.getBoundingClientRect();   // the stage does not move, so the pan stays steady
+  const px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+  img.style.transformOrigin = `${px * 100}% ${py * 100}%`;
+};
+
 window.onProductVariant = function(productId) {
   const p = PRODUCTS.find(x => x.id === productId);
   const sel = document.getElementById('var-' + productId);
@@ -1370,7 +1443,7 @@ function renderProductView() {
 
         <div class="pp-grid">
           <div class="pp-gallery">
-            <div class="pp-main-wrap"><img id="pp-main" class="pp-main" src="${escHtml(imgs[0])}" alt="${p.name}" onerror="this.src='${FALLBACK_IMG}'"></div>
+            <div class="pp-main-wrap"><button type="button" class="pp-main-btn" onclick="openLightbox()" aria-label="Enlarge photo"><img id="pp-main" class="pp-main" src="${escHtml(imgs[0])}" alt="${p.name}" onerror="this.src='${FALLBACK_IMG}'"><span class="pp-zoom-hint">Click to enlarge</span></button></div>
             ${imgs.length > 1 ? `<div class="pp-thumbs">${imgs.map((u, i) => `<button type="button" class="pp-thumb ${i === 0 ? 'active' : ''}" data-src="${escHtml(u)}" onclick="setProductImage(this)" aria-label="Show photo ${i + 1}"><img src="${escHtml(u)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
           </div>
 

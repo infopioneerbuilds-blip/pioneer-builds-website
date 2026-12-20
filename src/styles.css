@@ -3780,3 +3780,18 @@ button,
 .pp-specs th { width: 38%; color: var(--color-text-main); font-weight: 700; }
 .pp-related { margin-top: var(--space-16); }
 @media (max-width: 820px) { .pp-grid { grid-template-columns: 1fr; gap: var(--space-6); } .pp-actions .btn { flex: 1 1 100%; justify-content: center; } }
+
+/* Product photo viewer */
+.pp-main-btn { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.pp-zoom-hint { position: absolute; right: 12px; bottom: 12px; background: rgba(15, 23, 42, .72); color: #fff; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: var(--radius-pill); pointer-events: none; }
+#pp-lightbox { position: fixed; inset: 0; z-index: 10000; background: rgba(8, 12, 20, .94); display: flex; align-items: center; justify-content: center; }
+#pp-lightbox .lb-stage { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 56px 64px 48px; box-sizing: border-box; }
+#pp-lightbox .lb-img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; user-select: none; transition: transform .2s ease; border-radius: 4px; }
+#pp-lightbox .lb-img.zoomed { transform: scale(2.2); cursor: zoom-out; }
+#pp-lightbox .lb-btn { position: absolute; z-index: 2; width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .14); color: #fff; font-size: 30px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#pp-lightbox .lb-btn:hover { background: rgba(255, 255, 255, .28); }
+#pp-lightbox .lb-close { top: 14px; right: 14px; font-size: 34px; }
+#pp-lightbox .lb-prev { left: 14px; top: 50%; transform: translateY(-50%); }
+#pp-lightbox .lb-next { right: 14px; top: 50%; transform: translateY(-50%); }
+#pp-lightbox .lb-foot { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, .75); font-size: 13px; pointer-events: none; }
+@media (max-width: 820px) { #pp-lightbox .lb-stage { padding: 56px 8px 48px; } #pp-lightbox .lb-prev { left: 6px; } #pp-lightbox .lb-next { right: 6px; } }

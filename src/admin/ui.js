@@ -37,7 +37,27 @@ export function confirmBox(message, okLabel = 'Delete') {
 export async function logActivity(action, entity, entityId, label) {
   const { data: { user } } = await supabase.auth.getUser();
   await supabase.from('activity_log').insert({ user_id: user?.id, user_email: user?.email, action, entity, entity_id: String(entityId ?? ''), label });
+  scheduleSiteRefresh();
 }
+
+// ---- Keep the search-engine copy of the site fresh: after catalogue changes, ask the server to
+// rebuild the site. Edits within 90 seconds are batched into one rebuild.
+let refreshTimer = null, refreshDirty = false;
+export function scheduleSiteRefresh() {
+  refreshDirty = true;
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => refreshSite(), 90000);
+}
+export async function refreshSite(manual = false) {
+  if (!refreshDirty && !manual) return null;
+  refreshDirty = false; clearTimeout(refreshTimer);
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const r = await fetch('/api/refresh-pages', { method: 'POST', keepalive: true, headers: { authorization: `Bearer ${session?.access_token || ''}` } });
+    return r.status;
+  } catch { return null; }
+}
+window.addEventListener('pagehide', () => { if (refreshDirty) refreshSite(); });
 
 // ---- Images: resize + convert to WebP in the browser, then upload to the "catalog" bucket
 export async function toWebp(file, maxSide = 1600, quality = 0.85) {

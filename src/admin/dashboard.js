@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase.js';
-import { esc, $ } from './ui.js';
+import { esc, $, toast, refreshSite } from './ui.js';
 
 
 
@@ -8,8 +8,15 @@ export async function dashboardView(root, profile) {
     <div class="kpis" id="cat-kpis"></div>
     <div id="ga"><div class="card">Loading analytics...</div></div>
     <div class="card"><h2>Catalogue health</h2><div id="health">Loading...</div></div>
-    <div class="card"><h2>Recent activity</h2><div id="act">Loading...</div></div>`;
+    <div class="card"><h2>Recent activity</h2><div id="act">Loading...</div></div>
+    <div class="card"><h2>Website pages</h2>
+      <p class="muted">Changes show on the website within seconds. The copy that Google reads (page text, sitemap) is rebuilt automatically a minute or two after you stop editing. You can also do it now.</p>
+      <button class="btn" id="refresh-site">Refresh website pages now</button></div>`;
 
+  $('#refresh-site', root).onclick = async () => {
+    const st = await refreshSite(true);
+    toast(st === 200 ? 'Rebuild started. It finishes in about a minute.' : st === 202 ? 'A rebuild was started a moment ago.' : st === 501 ? 'Automatic rebuild is not switched on yet.' : 'Could not start the rebuild.');
+  };
   const count = (t, f) => { let q = supabase.from(t).select('id', { count: 'exact', head: true }); if (f) q = f(q); return q.then((r) => r.count || 0); };
   const [nProd, nPub, nCat, nVar, noPhoto, noDesc, log] = await Promise.all([
     count('products'), count('products', (q) => q.eq('status', 'published')), count('categories'), count('product_variants'),
