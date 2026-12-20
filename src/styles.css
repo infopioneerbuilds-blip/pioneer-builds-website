@@ -3788,8 +3788,9 @@ button,
 #pp-lightbox .lb-stage { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 56px 64px 48px; box-sizing: border-box; }
 #pp-lightbox .lb-img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; user-select: none; transition: transform .2s ease; border-radius: 4px; }
 #pp-lightbox .lb-img.zoomed { transform: scale(2.2); cursor: zoom-out; }
-#pp-lightbox .lb-btn { position: absolute; z-index: 2; width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .14); color: #fff; font-size: 30px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-#pp-lightbox .lb-btn:hover { background: rgba(255, 255, 255, .28); }
+#pp-lightbox .lb-btn { position: absolute; z-index: 2; width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .55); background: rgba(8, 12, 20, .72); color: #fff; font-size: 30px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#pp-lightbox .lb-btn:hover { background: rgba(8, 12, 20, .95); }
+#pp-lightbox .lb-foot { text-shadow: 0 1px 3px rgba(0, 0, 0, .85); }
 #pp-lightbox .lb-close { top: 14px; right: 14px; font-size: 34px; }
 #pp-lightbox .lb-prev { left: 14px; top: 50%; transform: translateY(-50%); }
 #pp-lightbox .lb-next { right: 14px; top: 50%; transform: translateY(-50%); }

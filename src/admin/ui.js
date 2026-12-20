@@ -69,10 +69,19 @@ export async function toWebp(file, maxSide = 1600, quality = 0.85) {
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not convert image'))), 'image/webp', quality));
 }
 
-export async function uploadImage(file, folder = 'products') {
+// Opens the photo editor (crop / rotate / adjust) first, unless opts.edit is false.
+// opts: { aspect: NaN|number, position: '(2 of 4)' }. A skipped photo throws an error with .cancelled = true.
+export async function uploadImage(file, folder = 'products', opts = {}) {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error(`"${file.name}" must be JPEG, PNG or WebP`);
   if (file.size > 15 * 1024 * 1024) throw new Error(`"${file.name}" is over 15 MB`);
-  const blob = await toWebp(file);
+  let source = file;
+  if (opts.edit !== false) {
+    const { editImage } = await import('./cropper.js');
+    source = await editImage(file, { aspect: opts.aspect ?? NaN, position: opts.position || '' });
+    if (!source) { const e = new Error('Photo skipped'); e.cancelled = true; throw e; }
+    toast('Uploading photo...');
+  }
+  const blob = await toWebp(source);
   const path = `${folder}/${crypto.randomUUID()}.webp`;
   const { error } = await supabase.storage.from('catalog').upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000' });
   if (error) throw error;

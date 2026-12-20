@@ -193,8 +193,10 @@ export async function productForm(root, id) {
     $$('[data-x]', root).forEach((b) => (b.onclick = () => { state.images.splice(+b.dataset.x, 1); drawPhotos(); }));
     $('#pin', root).onchange = async (e) => {
       const files = [...e.target.files]; if (!files.length) return;
-      toast(`Uploading ${files.length} photo(s)...`);
-      for (const f of files) { try { state.images.push(await uploadImage(f)); } catch (err) { toast(err.message, true); } }
+      for (const [n, f] of files.entries()) {
+        try { state.images.push(await uploadImage(f, 'products', { aspect: 1, position: files.length > 1 ? `(${n + 1} of ${files.length})` : '' })); }
+        catch (err) { if (!err.cancelled) toast(err.message, true); }
+      }
       drawPhotos();
     };
   };
@@ -248,7 +250,7 @@ export async function productForm(root, id) {
         <td><button class="btn sm dng" data-vx="${i}">✕</button></td></tr>`).join('')}</table>` : '';
     $$('[data-f]', root).forEach((el) => (el.oninput = el.onchange = () => { state.variants[+el.dataset.i][el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value; }));
     $$('[data-vx]', root).forEach((b) => (b.onclick = () => { const [v] = state.variants.splice(+b.dataset.vx, 1); if (v.id) state.removed.push(v.id); drawVars(); }));
-    $$('[data-vi]', root).forEach((f) => (f.onchange = async () => { try { state.variants[+f.dataset.vi].image_url = await uploadImage(f.files[0], 'variants'); drawVars(); } catch (err) { toast(err.message, true); } }));
+    $$('[data-vi]', root).forEach((f) => (f.onchange = async () => { try { state.variants[+f.dataset.vi].image_url = await uploadImage(f.files[0], 'variants', { aspect: 1 }); drawVars(); } catch (err) { if (!err.cancelled) toast(err.message, true); } }));
   };
   drawBuild(); drawVars();
 

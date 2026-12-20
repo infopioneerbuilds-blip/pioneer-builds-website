@@ -106,7 +106,7 @@ function edit(cat, parentId, done, allCats) {
   $('[data-x]', m.el).onclick = m.close;
   $('#file', m.el).onchange = async (e) => {
     try { cover = await uploadImage(e.target.files[0], 'categories'); $('#cv', m.el).src = cover; $('#cv', m.el).style.display = ''; }
-    catch (err) { toast(err.message, true); }
+    catch (err) { if (!err.cancelled) toast(err.message, true); }
   };
   f.onsubmit = async (e) => {
     e.preventDefault();
