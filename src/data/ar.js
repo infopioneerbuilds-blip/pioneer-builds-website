@@ -304,3 +304,12 @@ export function translateSpec(spec) {
 // The mobile About page words one sentence slightly differently ("provide dependable experience").
 AR_UI['That is why we focus on offering a diverse selection of construction materials and related products through one reliable source. Whether a customer is sourcing bulk raw materials for a construction site or looking for specific tools, fittings or hardware, we aim to simplify the purchasing process and provide dependable experience from enquiry to delivery.'] =
   AR_UI['That is why we focus on offering a diverse selection of construction materials and related products through one reliable source. Whether a customer is sourcing bulk raw materials for a construction site or looking for specific tools, fittings or hardware, we aim to simplify the purchasing process and provide a dependable experience from enquiry to delivery.'];
+
+// Project names and areas shown in the "Projects We Help Build" slider (built from data, not page text).
+Object.assign(AR_UI, {
+  'Hotel': 'فندق', 'Mosque': 'مسجد', 'Villa': 'فيلا', 'Villas': 'فلل', 'Mansion': 'قصر', 'Emirates Hospital': 'مستشفى الإمارات',
+  'Residential and Commercial (2B+G+6+R)': 'سكني وتجاري (2B+G+6+R)',
+  'Residential Building (B+G+3P+14)': 'مبنى سكني (B+G+3P+14)', 'Residential Building (G+1P+5+R)': 'مبنى سكني (G+1P+5+R)', 'Residential Building (G+5+R)': 'مبنى سكني (G+5+R)',
+  'Al Garhoud': 'القرهود', 'Al Jumeirah': 'الجميرا', 'Al Warqa': 'الورقاء', 'Al Warsan': 'ورسان', 'Al Wasl': 'الوصل', 'Deira': 'ديرة',
+  'Dubai Hills': 'دبي هيلز', 'Dubai Land': 'دبي لاند', 'JVC': 'قرية جميرا الدائرية', 'JVT': 'مثلث قرية جميرا', 'Motor City': 'مدينة موتور', 'Rashidiya': 'الراشدية'
+});

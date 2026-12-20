@@ -3840,3 +3840,9 @@ html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3, html[dir="rtl"] h4 {
 html[dir="rtl"] * { letter-spacing: 0 !important; }
 html[dir="rtl"] a[href^="tel:"], html[dir="rtl"] a[href^="mailto:"], html[dir="rtl"] .footer-email { direction: ltr; unicode-bidi: isolate; display: inline-block; }
 html[dir="rtl"] .welcome-stat-num, html[dir="rtl"] .pp-meta b, html[dir="rtl"] .cart-badge, html[dir="rtl"] .ct-count { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+
+/* Arabic: moving logo strip must keep running left-to-right, and arrow glyphs must point the right way */
+html[dir="rtl"] .brands-marquee-wrap { direction: ltr; }
+html[dir="rtl"] .brands-marquee-track { direction: ltr; }
+html[dir="rtl"] .arch-nav-btn svg,
+html[dir="rtl"] .prod-nav-btn svg { transform: scaleX(-1); }

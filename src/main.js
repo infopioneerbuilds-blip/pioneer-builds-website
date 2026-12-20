@@ -1079,7 +1079,9 @@ function renderFleetSection() {
 // right (panel 4 -> 3 -> 2 -> 1) while the copy slides in from the left.
 // Splits a trailing "(...)" off a project title so it sits on its own line
 // instead of running across the photo, e.g. "Residential Building<br>(G+1P+5+R)".
+const projT = (s) => (isAr() ? tr(s) : s);   // project text comes from data, so translate it here
 function archTitleHTML(title) {
+  title = projT(title);
   const m = String(title).match(/^(.*?)\s*(\([^)]*\))\s*$/);
   const main = m ? m[1] : String(title);
   // Break the name onto two balanced lines so it never runs across the photo.
@@ -1125,7 +1127,7 @@ function renderProjectsSection() {
 
         <div class="arch-copy" id="arch-copy">
           <h3 class="arch-slide-title" id="arch-title">${archTitleHTML(first.title)}</h3>
-          <p class="arch-slide-sub" id="arch-sub">${first.location}<span class="arch-supplied">${first.supplied}</span></p>
+          <p class="arch-slide-sub" id="arch-sub">${projT(first.location)}<span class="arch-supplied">${projT(first.supplied)}</span></p>
           <div class="arch-actions">
             <span class="arch-slide-index" id="arch-index">01 / ${totalStr}</span>
           </div>
@@ -1236,7 +1238,7 @@ function archSetCopy(slider, idx) {
   const prog  = document.getElementById('arch-progress');
 
   if (title) title.innerHTML   = archTitleHTML(proj.title);
-  if (sub)   sub.innerHTML     = `${proj.location}<span class="arch-supplied">${proj.supplied}</span>`;
+  if (sub)   sub.innerHTML     = `${projT(proj.location)}<span class="arch-supplied">${projT(proj.supplied)}</span>`;
   if (index) index.textContent = `${String(idx + 1).padStart(2, '0')} / ${total}`;
   if (prog)  prog.style.width  = ((idx + 1) / PROJECTS_BUILD.length * 100) + '%';
 }

@@ -93,14 +93,15 @@ export async function dashboardView(root, profile) {
     `<div class="stat" id="visitors-tile">${icon('users', 'ic-red')}<div><b>…</b><span>Visitors, last 4 weeks</span></div></div>`
   ].join('');
 
-  const row = (ic, cls, n, doneText, todoText) => n === null ? '' : `<div class="todo ${n ? 'open' : 'done'}">${icon(n ? ic : 'check', n ? cls : 'ic-green')}
-      <div><b>${n ? todoText.replace('{n}', n) : doneText}</b></div>${n ? '<a class="btn sm" href="#/products">Fix</a>' : ''}</div>`;
+  const row = (ic, cls, n, doneText, todoText, gap) => n === null ? '' : `<div class="todo ${n ? 'open' : 'done'}">${icon(n ? ic : 'check', n ? cls : 'ic-green')}
+      <div><b>${n ? todoText.replace('{n}', n) : doneText}</b></div>${n ? `<a class="btn sm" href="#/products" data-gap="${gap}">Show them</a>` : ''}</div>`;
   $('#todo', root).innerHTML = [
-    row('camera', 'ic-amber', noPhoto, 'Every product has a photo', '{n} product(s) have no photo'),
-    row('text', 'ic-amber', noDesc, 'Every product has a description', '{n} product(s) have no description yet'),
-    row('lang', 'ic-amber', noAr, 'Every product has an Arabic version', '{n} product(s) have no Arabic version yet. Open one and press "Translate from English"')
+    row('camera', 'ic-amber', noPhoto, 'Every product has a photo', '{n} product(s) have no photo', 'nophoto'),
+    row('text', 'ic-amber', noDesc, 'Every product has a description', '{n} product(s) have no description yet', 'nodesc'),
+    row('lang', 'ic-amber', noAr, 'Every product has an Arabic version', '{n} product(s) have no Arabic version yet. Open one and press "Translate from English"', 'noar')
   ].join('') || '<p class="muted">Nothing to check.</p>';
 
+  root.querySelectorAll('[data-gap]').forEach((a) => a.addEventListener('click', () => sessionStorage.setItem('pioneer_gap', a.dataset.gap)));
   const who = (l) => (l.user_email === profile.email ? 'You' : esc((l.user_email || 'Someone').split('@')[0]));
   $('#act', root).innerHTML = log.length ? `<ul class="timeline">${log.map((l) => `<li><span class="dot"></span><div><b>${who(l)}</b> ${VERB[l.action] || esc(l.action)} ${WHAT[l.entity] || esc(l.entity)} <b>${esc(l.label || '')}</b><small>${ago(l.created_at)}</small></div></li>`).join('')}</ul>` : '<p class="muted">Nothing yet. Changes you make will be listed here.</p>';
 

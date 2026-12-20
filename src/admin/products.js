@@ -6,7 +6,8 @@ const STATUSES = ['draft', 'published', 'hidden'];
 
 // ───────────────────────── LIST ─────────────────────────
 export async function productsView(root) {
-  const q = { page: 0, search: '', cat: '', status: '' };
+  const q = { page: 0, search: '', cat: '', status: '', gap: sessionStorage.getItem('pioneer_gap') || '' };
+  sessionStorage.removeItem('pioneer_gap');
   const { data: cats = [] } = await supabase.from('categories').select('id,name,parent_id').order('sort_order');
   const catName = (id) => { const c = cats.find((x) => x.id === id); if (!c) return '—'; const p = cats.find((x) => x.id === c.parent_id); return p ? `${p.name} › ${c.name}` : c.name; };
   const catOptions = (sel = '') => cats.filter((c) => !c.parent_id).flatMap((p) => [p, ...cats.filter((c) => c.parent_id === p.id)])
@@ -17,7 +18,8 @@ export async function productsView(root) {
       <a class="btn pri" href="#/products/new">+ Add product</a></div></div>
     <div class="card"><div class="row">
       <input id="s" placeholder="Search by name or brand..."><select id="c"><option value="">All categories</option>${catOptions()}</select>
-      <select id="st"><option value="">All statuses</option>${STATUSES.map((s) => `<option>${s}</option>`).join('')}</select></div></div>
+      <select id="st"><option value="">All statuses</option>${STATUSES.map((s) => `<option>${s}</option>`).join('')}</select>
+      <select id="gap"><option value="">Show: all products</option><option value="nodesc">Only products with no description</option><option value="nophoto">Only products with no photo</option><option value="noar">Only products with no Arabic version</option></select></div></div>
     <div class="card"><div class="row auto" id="bulk" style="display:none;margin-bottom:10px"><b id="bn"></b>
       <button class="btn sm" data-b="published">Publish</button><button class="btn sm" data-b="hidden">Hide</button><button class="btn sm" data-b="draft">Make draft</button>
       <select id="bmove" style="width:auto"><option value="">Move to category...</option>${catOptions()}</select><button class="btn sm dng" data-b="delete">Delete</button></div>
@@ -27,6 +29,8 @@ export async function productsView(root) {
   $('#s', root).oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { q.search = e.target.value.trim(); q.page = 0; load(); }, 300); };
   $('#c', root).onchange = (e) => { q.cat = e.target.value; q.page = 0; load(); };
   $('#st', root).onchange = (e) => { q.status = e.target.value; q.page = 0; load(); };
+  $('#gap', root).value = q.gap;
+  $('#gap', root).onchange = (e) => { q.gap = e.target.value; q.page = 0; load(); };
   $('#exp', root).onclick = exportCsv;
   $('#imp', root).onclick = importCsv;
 
@@ -34,6 +38,9 @@ export async function productsView(root) {
     if (q.search) { const t = q.search.replace(/[%,()]/g, ' '); b = b.or(`name.ilike.%${t}%,brand.ilike.%${t}%`); }
     if (q.cat) { const ids = [q.cat, ...cats.filter((c) => c.parent_id === q.cat).map((c) => c.id)]; b = b.in('category_id', ids); }
     if (q.status) b = b.eq('status', q.status);
+    if (q.gap === 'nodesc') b = b.or('description.is.null,description.eq.');
+    if (q.gap === 'nophoto') b = b.eq('images', '{}');
+    if (q.gap === 'noar') b = b.is('name_ar', null);
     return b;
   }
 
