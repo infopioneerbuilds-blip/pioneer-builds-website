@@ -192,13 +192,11 @@ window.switchLang = function() {
   window.location.href = withLang(here, next) + window.location.search + window.location.hash;
 };
 
-// EN / AR switch: a plain white pill; the knob slides to the chosen language.
+// EN / AR switch: one white pill with both languages inside; the dark knob slides under the chosen one.
 function langToggle(extra = '') {
   return `<button type="button" class="lang-toggle ${isAr() ? 'is-ar' : ''} ${extra}" onclick="switchLang()" role="switch" aria-checked="${isAr()}" aria-label="${isAr() ? 'Switch to English' : 'التبديل إلى العربية'}" data-no-translate>
+    <span class="lt-knob"></span>
     <span class="lt-label lt-en">EN</span>
-    <span class="lt-track">
-      <span class="lt-knob"></span>
-    </span>
     <span class="lt-label lt-ar">AR</span>
   </button>`;
 }
