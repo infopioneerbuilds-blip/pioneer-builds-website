@@ -31,7 +31,8 @@ export async function loadRemoteCatalog(client, CATEGORIES, PRODUCTS) {
   const prods = p.data.filter((x) => x.category_id && byId[x.category_id]).map((x) => {
     const cat = byId[x.category_id], root = rootOf(cat);
     const variants = (x.product_variants || []).filter((v) => v.is_active).sort((a, b) => a.sort_order - b.sort_order)
-      .map((v) => ({ name: t(v.name), sku: v.sku, availability: v.availability, image: v.image_url, price: v.price }));
+      // quote marks (4", 6') would break the cart buttons, so show them as inch / foot signs
+      .map((v) => ({ name: t(String(v.name).replace(/"/g, '″').replace(/'/g, '′')), sku: v.sku, availability: v.availability, image: v.image_url, price: v.price }));
     const out = {
       id: keyOf(x), catId: keyOf(root), subId: root.id !== cat.id ? cat.id : null, name: t(x.name), spec: t(x.spec) || '',
       unit: x.unit || 'Unit', minOrder: x.min_order || '1 Unit', image: t(x.images?.[0] || '/cover.webp'), images: x.images || [],

@@ -185,7 +185,7 @@ export async function productForm(root, id) {
     <div class="card"><h2>Photos <small class="muted">(first photo is the main one; images are resized and converted to WebP automatically)</small></h2><div class="photos" id="photos"></div></div>
     <div class="card"><h2>Specifications</h2><div id="specs"></div><button class="btn sm" id="addspec">+ Add row</button>
       <h3>Technical data sheet (PDF)</h3><div class="row auto"><span id="tdsname" class="muted"></span><input type="file" id="tds" accept="application/pdf" style="width:auto"><button class="btn sm dng" id="tdsrm">Remove</button></div></div>
-    <div class="card"><h2>Variations</h2><p class="muted">Pick attributes, choose values, then generate every combination. Edit or remove any row afterwards.</p>
+    <div class="card"><h2>Variations</h2><p class="muted">Tick an option list (for example Size), then click the values this product comes in. Each one appears below. <b>Press Save</b> to show them on the website.</p>
       <div id="vbuild"></div><div id="vtable"></div></div>
     <div class="card"><h2>SEO</h2><div class="grid2">
       <label class="f"><span>URL slug</span><input id="slug" value="${esc(prod.slug || '')}"></label><span></span>
@@ -280,24 +280,27 @@ export async function productForm(root, id) {
   const picked = {};   // typeName -> Set(values)
   const attrNames = new Set(state.variants.flatMap((v) => Object.keys(v.attributes || {})));
   types.filter((t) => attrNames.has(t.name)).forEach((t) => (picked[t.name] = new Set(state.variants.map((v) => v.attributes?.[t.name]).filter(Boolean))));
+  // The rows follow the ticked values straight away; there is no separate "generate" step to forget.
+  const syncVars = () => {
+    const axes = Object.entries(picked).filter(([, set]) => set.size).map(([k, set]) => [k, [...set]]);
+    let combos = axes.length ? [{}] : [];
+    axes.forEach(([k, vals]) => { combos = combos.flatMap((c) => vals.map((v) => ({ ...c, [k]: v }))); });
+    const nameOf = (attrs) => Object.values(attrs).join(' / ');
+    const wanted = new Set(combos.map(nameOf));
+    // Drop unsaved rows that no longer match. Saved rows (they may hold SKU, price, photo) are only removed with their ✕.
+    state.variants = state.variants.filter((v) => v.id || !Object.keys(v.attributes || {}).length || wanted.has(v.name));
+    combos.forEach((attrs) => {
+      const name = nameOf(attrs);
+      if (!state.variants.some((v) => v.name === name)) state.variants.push({ name, sku: '', attributes: attrs, image_url: '', availability: 'in_stock', price: '', is_active: true });
+    });
+    drawVars();
+  };
   const drawBuild = () => {
     $('#vbuild', root).innerHTML = types.map((t) => `<div style="margin-bottom:8px"><label><input type="checkbox" data-t="${esc(t.name)}" ${picked[t.name] ? 'checked' : ''}> <b>${esc(t.name)}</b></label>
       ${picked[t.name] ? `<div class="chips" style="margin:4px 0 0 22px">${t.values.map((v) => `<span class="chip ${picked[t.name].has(v) ? 'on' : ''}" data-tv="${esc(t.name)}" data-v="${esc(v)}">${esc(v)}</span>`).join('')}</div>` : ''}</div>`).join('')
-      + `<div class="row auto"><button class="btn" id="gen">Generate combinations</button><button class="btn" id="addv">+ Add single variation</button><a href="#/variations" class="muted">Manage attributes</a></div>`;
-    $$('[data-t]', root).forEach((c) => (c.onchange = () => { c.checked ? (picked[c.dataset.t] = new Set()) : delete picked[c.dataset.t]; drawBuild(); }));
-    $$('[data-tv]', root).forEach((c) => (c.onclick = () => { const s = picked[c.dataset.tv]; s.has(c.dataset.v) ? s.delete(c.dataset.v) : s.add(c.dataset.v); drawBuild(); }));
-    $('#gen', root).onclick = () => {
-      const axes = Object.entries(picked).filter(([, s]) => s.size).map(([k, s]) => [k, [...s]]);
-      if (!axes.length) return toast('Tick an attribute and choose at least one value', true);
-      let combos = [{}]; axes.forEach(([k, vals]) => { combos = combos.flatMap((c) => vals.map((v) => ({ ...c, [k]: v }))); });
-      let added = 0;
-      combos.forEach((attrs) => {
-        const name = Object.values(attrs).join(' / ');
-        if (state.variants.some((v) => v.name === name)) return;
-        state.variants.push({ name, sku: '', attributes: attrs, image_url: '', availability: 'in_stock', price: '', is_active: true }); added++;
-      });
-      toast(added ? `${added} variation(s) added` : 'Those combinations already exist'); drawVars();
-    };
+      + `<div class="row auto"><button type="button" class="btn" id="addv">+ Add single variation</button><a href="#/variations" class="muted">Manage sizes &amp; options</a></div>`;
+    $$('[data-t]', root).forEach((c) => (c.onchange = () => { c.checked ? (picked[c.dataset.t] = new Set()) : delete picked[c.dataset.t]; drawBuild(); syncVars(); }));
+    $$('[data-tv]', root).forEach((c) => (c.onclick = () => { const set = picked[c.dataset.tv]; set.has(c.dataset.v) ? set.delete(c.dataset.v) : set.add(c.dataset.v); drawBuild(); syncVars(); }));
     $('#addv', root).onclick = () => { state.variants.push({ name: '', sku: '', attributes: {}, image_url: '', availability: 'in_stock', price: '', is_active: true }); drawVars(); };
   };
   const drawVars = () => {

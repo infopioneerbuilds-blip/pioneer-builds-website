@@ -313,3 +313,6 @@ Object.assign(AR_UI, {
   'Al Garhoud': 'القرهود', 'Al Jumeirah': 'الجميرا', 'Al Warqa': 'الورقاء', 'Al Warsan': 'ورسان', 'Al Wasl': 'الوصل', 'Deira': 'ديرة',
   'Dubai Hills': 'دبي هيلز', 'Dubai Land': 'دبي لاند', 'JVC': 'قرية جميرا الدائرية', 'JVT': 'مثلث قرية جميرا', 'Motor City': 'مدينة موتور', 'Rashidiya': 'الراشدية'
 });
+
+// Product variation picker.
+Object.assign(AR_UI, { 'Choose option': 'اختر المقاس أو النوع', '(out of stock)': '(غير متوفر)', '(on request)': '(حسب الطلب)', 'Please choose an option first': 'يرجى اختيار أحد الخيارات أولاً' });

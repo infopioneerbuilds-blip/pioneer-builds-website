@@ -106,3 +106,10 @@ td { padding:8px; border-bottom:1px solid var(--line); vertical-align:middle; } 
 
 .spark i { max-width: 28px; }
 .spark { justify-content: flex-start; }
+
+/* Product order */
+.ord { list-style: none; margin: 0; padding: 0; }
+.ord li { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-bottom: 1px solid var(--line); background: #fff; cursor: grab; }
+.ord li.drag { opacity: .4; }
+.ord li > b.pos { width: 34px; text-align: center; color: var(--mute); }
+.ord li .name { flex: 1; min-width: 0; }

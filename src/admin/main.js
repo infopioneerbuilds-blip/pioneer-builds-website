@@ -5,6 +5,8 @@ import { dashboardView } from './dashboard.js';
 import { categoriesView } from './categories.js';
 import { productsView, productForm } from './products.js';
 import { variationsView } from './variations.js';
+import { analyticsView } from './analytics.js';
+import { orderView } from './order.js';
 
 const app = $('#app');
 let profile = null;
@@ -44,7 +46,7 @@ function noAccess() {
 }
 
 function shell() {
-  const links = [['dashboard', 'Home'], ['products', 'Products'], ['categories', 'Categories'], ['variations', 'Sizes & options']];
+  const links = [['dashboard', 'Home'], ['products', 'Products'], ['categories', 'Categories'], ['order', 'Product order'], ['variations', 'Sizes & options'], ...(profile.role === 'admin' ? [['analytics', 'Analytics']] : [])];
   app.innerHTML = `<div class="shell"><aside class="side"><div class="brand">Pioneer BMT<small>Admin</small></div>
     ${links.map(([k, l]) => `<a href="#/${k}" data-k="${k}">${l}</a>`).join('')}
     <a href="/" target="_blank" rel="noopener" style="margin-top:8px">View website ↗</a>
@@ -62,6 +64,8 @@ async function route() {
     else if (key === 'products') await productsView(view);
     else if (key === 'categories') await categoriesView(view);
     else if (key === 'variations') await variationsView(view);
+    else if (key === 'order') await orderView(view);
+    else if (key === 'analytics') await analyticsView(view, profile);
     else await dashboardView(view, profile);
   } catch (e) { console.error(e); view.innerHTML = `<p class="err">${esc(e.message)}</p>`; toast(e.message, true); }
 }

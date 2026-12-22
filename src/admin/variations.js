@@ -4,7 +4,7 @@ import { esc, $, $$, modal, confirmBox, toast, logActivity } from './ui.js';
 // Attribute library: Size, Grade, Colour, Pack size ... reused by every product's variations.
 export async function variationsView(root) {
   root.innerHTML = `<div class="top"><h1>Variation attributes</h1><button class="btn pri" id="add">+ New attribute</button></div>
-    <p class="muted">Define attributes once (for example Size, Grade, Colour), then pick them on any product to create variations.</p>
+    <p class="muted">These are only lists to pick from. To show choices on the website, open a product, go to <b>Variations</b>, click the values it comes in and press Save.</p>
     <div class="card" id="list">Loading...</div>`;
   $('#add', root).onclick = () => edit();
   await load();

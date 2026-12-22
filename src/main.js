@@ -15,6 +15,10 @@ const WEB3FORMS_KEY = import.meta.env.VITE_WEB3FORMS_KEY || 'a289feef-6c08-4bd5-
 
 // Local Brand Images from /public/BRANDS WE OFFER
 const BRAND_IMAGES = [
+  '/BRANDS%20WE%20OFFER/3M%20logo.webp',
+  '/BRANDS%20WE%20OFFER/Bosch.webp',
+  '/BRANDS%20WE%20OFFER/Don%20Quichotte.webp',
+  '/BRANDS%20WE%20OFFER/Weber.webp',
   '/BRANDS%20WE%20OFFER/ASMACO%20LOGO.webp',
   '/BRANDS%20WE%20OFFER/COSMOPLAST%20LOGO.webp',
   '/BRANDS%20WE%20OFFER/DeWalt_Logo.webp',
@@ -188,13 +192,11 @@ window.switchLang = function() {
   window.location.href = withLang(here, next) + window.location.search + window.location.hash;
 };
 
-// EN / AR switch: the knob slides and the track shows the flag of the chosen language.
+// EN / AR switch: a plain white pill; the knob slides to the chosen language.
 function langToggle(extra = '') {
   return `<button type="button" class="lang-toggle ${isAr() ? 'is-ar' : ''} ${extra}" onclick="switchLang()" role="switch" aria-checked="${isAr()}" aria-label="${isAr() ? 'Switch to English' : 'التبديل إلى العربية'}" data-no-translate>
     <span class="lt-label lt-en">EN</span>
     <span class="lt-track">
-      <svg class="lt-flag lt-flag-uk" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="60" height="30" fill="#012169"/><path d="M0 0L60 30M60 0L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0L60 30M60 0L0 30" stroke="#C8102E" stroke-width="2.5"/><path d="M30 0V30M0 15H60" stroke="#fff" stroke-width="10"/><path d="M30 0V30M0 15H60" stroke="#C8102E" stroke-width="6"/></svg>
-      <svg class="lt-flag lt-flag-ae" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="60" height="30" fill="#fff"/><rect x="15" width="45" height="10" fill="#00732F"/><rect x="15" y="20" width="45" height="10" fill="#000"/><rect width="16" height="30" fill="#FF0000"/></svg>
       <span class="lt-knob"></span>
     </span>
     <span class="lt-label lt-ar">AR</span>
