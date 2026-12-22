@@ -54,7 +54,14 @@ async function load(token) {
     method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body)
   }).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || `GA error ${r.status}`); return j; });
   const range = [{ startDate: '28daysAgo', endDate: 'today' }];
-  const [batch, rt] = await Promise.all([
+  // The 29 days before these, to show whether each number went up or down.
+  const before = [{ startDate: '57daysAgo', endDate: '29daysAgo' }];
+  const KPI = ['activeUsers', 'sessions', 'screenPageViews', 'newUsers', 'engagementRate', 'userEngagementDuration'].map((name) => ({ name }));
+  const eventFilter = { filter: { fieldName: 'eventName', inListFilter: { values: EVENTS } } };
+  const top = (dimension, metric, limit, dimensionFilter) => ({ dateRanges: range, dimensions: [{ name: dimension }], metrics: [{ name: metric }],
+    orderBys: [{ metric: { metricName: metric }, desc: true }], limit, ...(dimensionFilter ? { dimensionFilter } : {}) });
+  const path = (matchType, value) => ({ filter: { fieldName: 'pagePath', stringFilter: { matchType, value } } });
+  const [batch, rt, more, extra] = await Promise.all([
     call('batchRunReports', { requests: [
       { dateRanges: range, metrics: [{ name: 'activeUsers' }, { name: 'sessions' }, { name: 'screenPageViews' }] },
       { dateRanges: range, dimensions: [{ name: 'date' }], metrics: [{ name: 'activeUsers' }], orderBys: [{ dimension: { dimensionName: 'date' } }] },
@@ -63,8 +70,25 @@ async function load(token) {
       { dateRanges: range, dimensions: [{ name: 'eventName' }], metrics: [{ name: 'eventCount' }],
         dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: EVENTS } } } }
     ] }),
-    call('runRealtimeReport', { metrics: [{ name: 'activeUsers' }] }).catch(() => null)
+    call('runRealtimeReport', { metrics: [{ name: 'activeUsers' }] }).catch(() => null),
+    // Extra figures: if Google rejects one of these, the main numbers still show.
+    call('batchRunReports', { requests: [
+      { dateRanges: range, metrics: KPI },
+      { dateRanges: before, metrics: KPI },
+      { dateRanges: before, dimensions: [{ name: 'eventName' }], metrics: [{ name: 'eventCount' }], dimensionFilter: eventFilter },
+      top('deviceCategory', 'sessions', 5),
+      top('country', 'activeUsers', 8)
+    ] }).catch(() => null),
+    call('batchRunReports', { requests: [
+      top('city', 'activeUsers', 8),
+      top('pagePath', 'screenPageViews', 10, path('CONTAINS', '/product/')),
+      { dateRanges: range, metrics: [{ name: 'screenPageViews' }], dimensionFilter: path('FULL_REGEXP', '/ar(/.*)?') }
+    ] }).catch(() => null)
   ]);
+  const [now, prev, prevEvents, devices, countries] = more?.reports || [];
+  const [cities, products, arabic] = extra?.reports || [];
+  const kpi = (rep) => { const v = rows(rep)[0] || []; return { users: v[0] || 0, sessions: v[1] || 0, views: v[2] || 0, newUsers: v[3] || 0, engagementRate: v[4] || 0, seconds: v[5] || 0 }; };
+  const named = (rep) => rows(rep).map(([name, value]) => ({ name, value }));
   const [tot, daily, pages, channels, events] = batch.reports;
   const t = rows(tot)[0] || [0, 0, 0];
   return {
@@ -74,6 +98,11 @@ async function load(token) {
     channels: rows(channels).map(([c, n]) => ({ channel: c, sessions: n })),
     events: rows(events).map(([e, n]) => ({ event: e, count: n })),
     realtime: rt ? Number(rt.rows?.[0]?.metricValues?.[0]?.value || 0) : null,
+    kpis: now ? { now: kpi(now), before: kpi(prev) } : null,
+    eventsBefore: rows(prevEvents).map(([e, n]) => ({ event: e, count: n })),
+    devices: named(devices), countries: named(countries), cities: named(cities),
+    products: rows(products).map(([p, n]) => ({ page: p, views: n })),
+    arabicViews: arabic ? (rows(arabic)[0]?.[0] || 0) : null,
     updated: new Date().toISOString()
   };
 }

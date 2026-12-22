@@ -113,3 +113,8 @@ td { padding:8px; border-bottom:1px solid var(--line); vertical-align:middle; } 
 .ord li.drag { opacity: .4; }
 .ord li > b.pos { width: 34px; text-align: center; color: var(--mute); }
 .ord li .name { flex: 1; min-width: 0; }
+
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.kpi2 { margin: 0; } .kpi2 > span { display: block; font-weight: 700; font-size: 13px; color: #374151; }
+.kpi2 b { display: block; font-size: 30px; line-height: 1.2; margin-top: 4px; }
+.kpi2 small { display: block; font-size: 12px; font-weight: 600; } .kpi2 p { margin: 6px 0 0; font-size: 12px; color: var(--mute); }
