@@ -3850,12 +3850,13 @@ html[dir="rtl"] .arch-progress-bar { direction: ltr; }
 .opt input { width: 17px; height: 17px; margin: 0; accent-color: #1e293b; cursor: pointer; }
 .opt-note { font-size: 13px; color: #b45309; }
 
-/* Phones: the logo and the language/search/cart buttons do not fit on one line over the hero,
-   so the buttons get their own row under the logo. */
+/* Phones: over the hero photo only search and menu show; cart and language are inside the menu.
+   A dot on the menu button says the cart has items. The header that appears on scroll is unchanged. */
 @media (max-width: 560px) {
-  .immersive-logo { max-width: calc(100% - 40px); }
-  .immersive-logo-sub { white-space: nowrap; }
-  .immersive-top-right { top: 84px; }
+  .immersive-top-actions .lang-toggle, .immersive-top-actions .immersive-cart-btn { display: none; }
+  .immersive-logo { max-width: calc(100% - 136px); }
+  .immersive-hamburger.has-items { position: relative; }
+  .immersive-hamburger.has-items::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #dc2626; border: 1.5px solid #fff; }
 }
 /* Arabic letters are taller than Latin ones; give the two header lines room. */
 [dir="rtl"] .brand-title { line-height: 1.4; }

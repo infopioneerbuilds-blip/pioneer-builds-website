@@ -859,7 +859,7 @@ function renderHeroSection() {
             ${ICONS.cart}
             ${cartTotal > 0 ? `<span class="cart-badge">${cartTotal}</span>` : ''}
           </button>
-          <button class="immersive-icon-btn immersive-hamburger" onclick="toggleMobileMenu()" title="Menu">${ICONS.menu}</button>
+          <button class="immersive-icon-btn immersive-hamburger ${cartTotal > 0 ? 'has-items' : ''}" onclick="toggleMobileMenu()" title="Menu">${ICONS.menu}</button>
         </div>
       </div>
 

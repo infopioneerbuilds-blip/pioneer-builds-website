@@ -53,3 +53,6 @@ html[dir="rtl"] #pp-lightbox .lb-next { left: 14px; right: auto; }
 html[dir="rtl"] #pp-lightbox .lb-prev { right: 6px; left: auto; }
 html[dir="rtl"] #pp-lightbox .lb-next { left: 6px; right: auto; }
 }
+@media (max-width: 560px) {
+html[dir="rtl"] .immersive-hamburger.has-items::after { left: 4px; right: auto; }
+}
