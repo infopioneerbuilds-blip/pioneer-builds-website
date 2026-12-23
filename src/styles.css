@@ -3843,11 +3843,25 @@ html[dir="rtl"] .arch-progress-bar { direction: ltr; }
 
 /* ===== Product options: radio buttons grouped by name ===== */
 .opts { margin: 0 0 14px; }
-.opt-row { display: flex; gap: 10px; align-items: baseline; margin: 8px 0; }
-.opt-name { font-weight: 700; min-width: 64px; }
-.opt-values { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.opt-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; margin: 10px 0; }
+.opt-name { flex: none; font-weight: 700; min-width: 64px; }
+.opt-values { display: flex; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
 .opt { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .opt input { width: 17px; height: 17px; margin: 0; accent-color: #1e293b; cursor: pointer; }
 .opt-note { font-size: 13px; color: #b45309; }
-.product-card .opts { font-size: 14px; }
-.product-card .opt-name { min-width: 0; }
+
+/* Phones: the logo and the language/search/cart buttons do not fit on one line over the hero,
+   so the buttons get their own row under the logo. */
+@media (max-width: 560px) {
+  .immersive-logo { max-width: calc(100% - 40px); }
+  .immersive-logo-sub { white-space: nowrap; }
+  .immersive-top-right { top: 84px; }
+}
+/* Arabic letters are taller than Latin ones; give the two header lines room. */
+[dir="rtl"] .brand-title { line-height: 1.4; }
+/* Long e-mail addresses must wrap instead of pushing the contact page wider than a small phone. */
+.cx-top > *, .cx-faq > *, .cx-card > div { min-width: 0; }
+.cx-card a { overflow-wrap: anywhere; }
+@media (max-width: 360px) { .cx-ico { flex-basis: 44px; height: 44px; } }
+[dir="rtl"] .section-title, [dir="rtl"] h1, [dir="rtl"] h2 { line-height: 1.4 !important; }
+[dir="rtl"] .welcome-stat-num { line-height: 1.3; margin-bottom: 4px; }

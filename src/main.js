@@ -297,9 +297,10 @@ function saveCart() {
 window.addToCartById = function(productId, quantity = 1) {
   const product = PRODUCTS.find(p => p.id === productId);
   if (!product) return;
-  // Products with variations: the card's dropdown picks one; each variation is its own cart line.
+  // Products with variations are chosen on their own page; each variation is its own cart line.
   let cartId = product.id, item = { ...product };
   if (product.variants && product.variants.length) {
+    if (!(state.currentView === 'product' && state.selectedProduct?.id === product.id) && product.slug) { navigateTo('product', product.slug); return; }
     const v = currentVariant(product);
     cartId = `${product.id}::${v.name}`;
     item = { ...product, id: cartId, name: `${product.name} - ${v.name}`, image: v.image || product.image };
@@ -1432,11 +1433,12 @@ function renderProductCard(p) {
         <h4 class="product-card-title"><a href="${href}" ${open} style="color:inherit;text-decoration:none">${p.name}</a></h4>
         <p class="product-card-spec">${p.spec || '&nbsp;'}</p>
         ${p.slug ? `<a href="${href}" ${open} class="product-more">View details</a>` : ''}
-        ${renderOptions(p)}
         <div class="product-card-footer">
-          <button onclick="addToCartById('${p.id}')" class="product-add-btn">
+          ${p.variants?.length && p.slug
+            ? `<a href="${href}" ${open} class="product-add-btn">Choose options</a>`
+            : `<button onclick="addToCartById('${p.id}')" class="product-add-btn">
             + Add to Cart
-          </button>
+          </button>`}
         </div>
       </div>
     </div>

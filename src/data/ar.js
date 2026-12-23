@@ -319,3 +319,5 @@ Object.assign(AR_UI, { 'Choose option': 'اختر المقاس أو النوع',
 
 // Option names used on the radio buttons.
 Object.assign(AR_UI, { 'Size': 'المقاس', 'SIZE': 'المقاس', 'Colour': 'اللون', 'Color': 'اللون', 'Grade': 'الدرجة', 'Pack size': 'حجم العبوة', 'Thickness': 'السماكة', 'QUANTITY': 'الكمية', 'Quantity': 'الكمية', 'Option': 'الخيار' });
+
+Object.assign(AR_UI, { 'Choose options': 'اختر المواصفات' });
