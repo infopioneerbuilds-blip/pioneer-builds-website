@@ -3840,3 +3840,14 @@ html[dir="rtl"] .arch-copy .arch-slide-sub { unicode-bidi: plaintext; text-align
 /* Arabic: pictures that are cut into strips or wiped in must animate exactly as on the English page */
 html[dir="rtl"] .arch-visual, html[dir="rtl"] .arch-gridlines, html[dir="rtl"] .prod-slide,
 html[dir="rtl"] .arch-progress-bar { direction: ltr; }
+
+/* ===== Product options: radio buttons grouped by name ===== */
+.opts { margin: 0 0 14px; }
+.opt-row { display: flex; gap: 10px; align-items: baseline; margin: 8px 0; }
+.opt-name { font-weight: 700; min-width: 64px; }
+.opt-values { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.opt { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.opt input { width: 17px; height: 17px; margin: 0; accent-color: #1e293b; cursor: pointer; }
+.opt-note { font-size: 13px; color: #b45309; }
+.product-card .opts { font-size: 14px; }
+.product-card .opt-name { min-width: 0; }

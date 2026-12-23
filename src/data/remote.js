@@ -4,6 +4,7 @@
 // catalogue in products.js stays as the fallback.
 // main.js builds pages with template strings, so neutralise markup characters in admin-entered text.
 const t = (v) => (v == null ? v : String(v).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+const marks = (v) => String(v).replace(/"/g, '″').replace(/'/g, '′');
 const strip = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 export async function loadRemoteCatalog(client, CATEGORIES, PRODUCTS) {
@@ -32,7 +33,7 @@ export async function loadRemoteCatalog(client, CATEGORIES, PRODUCTS) {
     const cat = byId[x.category_id], root = rootOf(cat);
     const variants = (x.product_variants || []).filter((v) => v.is_active).sort((a, b) => a.sort_order - b.sort_order)
       // quote marks (4", 6') would break the cart buttons, so show them as inch / foot signs
-      .map((v) => ({ name: t(String(v.name).replace(/"/g, '″').replace(/'/g, '′')), sku: v.sku, availability: v.availability, image: v.image_url, price: v.price }));
+      .map((v) => ({ name: t(marks(v.name)), attrs: Object.entries(v.attributes || {}).map(([k, val]) => [t(k), t(marks(val))]), sku: v.sku, availability: v.availability, image: v.image_url, price: v.price }));
     const out = {
       id: keyOf(x), catId: keyOf(root), subId: root.id !== cat.id ? cat.id : null, name: t(x.name), spec: t(x.spec) || '',
       unit: x.unit || 'Unit', minOrder: x.min_order || '1 Unit', image: t(x.images?.[0] || '/cover.webp'), images: x.images || [],

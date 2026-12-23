@@ -316,3 +316,6 @@ Object.assign(AR_UI, {
 
 // Product variation picker.
 Object.assign(AR_UI, { 'Choose option': 'اختر المقاس أو النوع', '(out of stock)': '(غير متوفر)', '(on request)': '(حسب الطلب)', 'Please choose an option first': 'يرجى اختيار أحد الخيارات أولاً' });
+
+// Option names used on the radio buttons.
+Object.assign(AR_UI, { 'Size': 'المقاس', 'SIZE': 'المقاس', 'Colour': 'اللون', 'Color': 'اللون', 'Grade': 'الدرجة', 'Pack size': 'حجم العبوة', 'Thickness': 'السماكة', 'QUANTITY': 'الكمية', 'Quantity': 'الكمية', 'Option': 'الخيار' });

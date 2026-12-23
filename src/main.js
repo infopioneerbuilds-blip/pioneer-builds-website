@@ -221,6 +221,50 @@ function cartLine(item, en) {
   return { name: (en ? (base.enName || base.name) : base.name) + variant, spec: en ? (base.enSpec ?? base.spec) : base.spec };
 }
 
+// ---- Product options (Size, Colour ...) as radio buttons ----
+const optKey = (s) => String(s).trim().toLowerCase();
+// One group per option name. Variations typed in by hand (no option name) become a single "Option" list.
+function optionGroups(p) {
+  const vs = p.variants || [];
+  if (!vs.length) return [];
+  const names = (v) => (v.attrs || []).map(([k]) => optKey(k)).sort().join('|');
+  if (!vs[0].attrs?.length || vs.some((v) => names(v) !== names(vs[0]))) return [{ label: 'Option', key: null, values: vs.map((v) => v.name) }];
+  return vs[0].attrs.map(([label]) => ({ label, key: optKey(label),
+    values: [...new Set(vs.map((v) => v.attrs.find(([k]) => optKey(k) === optKey(label))[1]))] }));
+}
+const valueOf = (v, g) => (g.key === null ? v.name : (v.attrs.find(([k]) => optKey(k) === g.key) || [])[1]);
+const chosen = {};   // productId -> chosen variation name (kept while the page re-draws)
+const currentVariant = (p) => p.variants.find((v) => v.name === chosen[p.id]) || p.variants[0];
+const availabilityNote = (v) => (v.availability === 'out_of_stock' ? tr('(out of stock)') : v.availability === 'on_request' ? tr('(on request)') : '');
+
+function renderOptions(p, prefix = '') {
+  const groups = optionGroups(p);
+  if (!groups.length) return '';
+  const cur = currentVariant(p);
+  return `<div class="opts" data-opts="${p.id}">
+    ${groups.map((g, i) => `<div class="opt-row" role="radiogroup" aria-label="${g.label}"><span class="opt-name">${tr(g.label)}:</span>
+      <span class="opt-values">${g.values.map((val) => `<label class="opt"><input type="radio" name="${prefix}opt-${p.id}-${i}" data-group="${i}" value="${val}" ${valueOf(cur, g) === val ? 'checked' : ''} onchange="onProductOption('${p.id}', this)"><span>${val}</span></label>`).join('')}</span></div>`).join('')}
+    <div class="opt-note">${availabilityNote(cur)}</div></div>`;
+}
+
+window.onProductOption = function(productId, input) {
+  const p = PRODUCTS.find((x) => x.id === productId);
+  if (!p) return;
+  const box = input.closest('.opts');
+  const groups = optionGroups(p);
+  const picks = groups.map((g, i) => box.querySelector(`input[data-group="${i}"]:checked`)?.value);
+  const changed = +input.dataset.group;
+  // If that exact combination is not sold, move to the closest one that has the value just clicked.
+  const score = (v) => groups.reduce((n, g, i) => n + (valueOf(v, g) === picks[i] ? 1 : 0), 0);
+  const v = p.variants.filter((x) => valueOf(x, groups[changed]) === picks[changed]).sort((a, b) => score(b) - score(a))[0];
+  if (!v) return;
+  chosen[p.id] = v.name;
+  groups.forEach((g, i) => box.querySelectorAll(`input[data-group="${i}"]`).forEach((r) => { r.checked = r.value === valueOf(v, g); }));
+  box.querySelector('.opt-note').textContent = availabilityNote(v);
+  const main = document.getElementById('pp-main');
+  if (v.image && main && box.closest('.pp-info')) main.src = v.image;
+};
+
 function saveCart() {
   localStorage.setItem('pioneer_cart', JSON.stringify(state.cart));
 }
@@ -231,9 +275,7 @@ window.addToCartById = function(productId, quantity = 1) {
   // Products with variations: the card's dropdown picks one; each variation is its own cart line.
   let cartId = product.id, item = { ...product };
   if (product.variants && product.variants.length) {
-    const sel = document.getElementById('var-' + product.id);
-    const v = product.variants.find(x => x.name === (sel && sel.value));
-    if (!v) { showToast(tr('Please choose an option first')); return; }
+    const v = currentVariant(product);
     cartId = `${product.id}::${v.name}`;
     item = { ...product, id: cartId, name: `${product.name} - ${v.name}`, image: v.image || product.image };
   }
@@ -1365,8 +1407,7 @@ function renderProductCard(p) {
         <h4 class="product-card-title"><a href="${href}" ${open} style="color:inherit;text-decoration:none">${p.name}</a></h4>
         <p class="product-card-spec">${p.spec || '&nbsp;'}</p>
         ${p.slug ? `<a href="${href}" ${open} class="product-more">View details</a>` : ''}
-        ${p.variants && p.variants.length ? `<select id="var-${p.id}" class="product-variant-select" aria-label="Choose option" style="width:100%;margin:0 0 10px;padding:8px;border:1px solid var(--color-border);border-radius:6px;font:inherit">
-          ${p.variants.map(v => `<option value="${String(v.name).replace(/"/g, '&quot;')}">${v.name}${v.availability === 'out_of_stock' ? ' ' + tr('(out of stock)') : v.availability === 'on_request' ? ' ' + tr('(on request)') : ''}</option>`).join('')}</select>` : ''}
+        ${renderOptions(p)}
         <div class="product-card-footer">
           <button onclick="addToCartById('${p.id}')" class="product-add-btn">
             + Add to Cart
@@ -1459,14 +1500,6 @@ window.lbPan = function(e) {
   img.style.transformOrigin = `${px * 100}% ${py * 100}%`;
 };
 
-window.onProductVariant = function(productId) {
-  const p = PRODUCTS.find(x => x.id === productId);
-  const sel = document.getElementById('var-' + productId);
-  const v = p && p.variants.find(x => x.name === (sel && sel.value));
-  const main = document.getElementById('pp-main');
-  if (v && v.image && main) main.src = v.image;
-};
-
 function renderProductView() {
   const p = state.selectedProduct;
   if (!p) return renderCategoriesView();
@@ -1503,9 +1536,7 @@ function renderProductView() {
             <h1 class="pp-title">${p.name}</h1>
             ${p.spec ? `<p class="pp-spec">${p.spec}</p>` : ''}
             <p class="pp-meta">Unit: <b>${p.unit || 'Unit'}</b> &nbsp;·&nbsp; Minimum order: <b>${p.minOrder || '1 Unit'}</b></p>
-            ${p.variants && p.variants.length ? `<label class="pp-label" for="var-${p.id}">${tr('Choose option')}</label>
-              <select id="var-${p.id}" class="pp-select" onchange="onProductVariant('${p.id}')">
-                ${p.variants.map(v => `<option value="${String(v.name).replace(/"/g, '&quot;')}">${v.name}${v.availability === 'out_of_stock' ? ' ' + tr('(out of stock)') : v.availability === 'on_request' ? ' ' + tr('(on request)') : ''}</option>`).join('')}</select>` : ''}
+            ${renderOptions(p, 'pp-')}
             <div class="pp-actions">
               <button type="button" class="btn btn-primary" onclick="addToCartById('${p.id}')">+ Add to Cart</button>
               <a class="btn btn-whatsapp" href="https://wa.me/${COMPANY_INFO.whatsapp}?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener">${ICONS.whatsapp} Ask on WhatsApp</a>

@@ -37,10 +37,16 @@ export async function variationsView(root) {
     $('#f', m.el).onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target;
-      const values = [...new Set(f.values.value.split('\n').map((v) => v.trim()).filter(Boolean))];
-      const row = { name: f.name.value.trim(), values };
+      // "Size", "SIZE" and " size " are the same option: one list per name, and no repeated values.
+      const key = (s) => String(s).trim().replace(/\s+/g, ' ').toLowerCase();
+      const values = [...new Map(f.values.value.split('\n').map((v) => v.trim()).filter(Boolean).map((v) => [key(v), v])).values()];
+      const row = { name: f.name.value.trim().replace(/\s+/g, ' '), values };
+      const { data: all, error: readError } = await supabase.from('variation_types').select('id,name');
+      if (readError) return toast(readError.message, true);
+      const same = all.find((x) => x.id !== t?.id && key(x.name) === key(row.name));
+      if (same) return toast(`"${same.name}" already exists. Open it with Edit and add your values there.`, true);
       const { error } = t ? await supabase.from('variation_types').update(row).eq('id', t.id) : await supabase.from('variation_types').insert(row);
-      if (error) return toast(error.message.includes('duplicate') ? 'That attribute already exists' : error.message, true);
+      if (error) return toast(error.message.includes('duplicate') ? `"${row.name}" already exists. Open it with Edit and add your values there.` : error.message, true);
       logActivity(t ? 'update' : 'create', 'variation_type', t?.id, row.name);
       m.close(); toast('Saved'); load();
     };
