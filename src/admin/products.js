@@ -370,9 +370,10 @@ export async function productForm(root, id) {
       for (const [i, v] of state.variants.entries()) {
         const vr = { product_id: pid, name: v.name.trim(), sku: (v.sku || '').trim() || null, attributes: v.attributes || {}, image_url: v.image_url || null,
           availability: v.availability, price: v.price === '' || v.price == null ? null : Number(v.price), sort_order: i, is_active: v.is_active !== false };
-        const { data, error } = v.id ? await supabase.from('product_variants').update(vr).eq('id', v.id).select('id').single()
-          : await supabase.from('product_variants').insert(vr).select('id').single();
-        if (error) throw error; v.id = data.id;
+        // A row brought back after an earlier save had removed it no longer exists, so create it again.
+        let done = v.id ? await supabase.from('product_variants').update(vr).eq('id', v.id).select('id').maybeSingle() : { data: null, error: null };
+        if (!done.error && !done.data) done = await supabase.from('product_variants').insert(vr).select('id').single();
+        if (done.error) throw done.error; v.id = done.data.id;
       }
       state.removed = [];
       logActivity(isNew ? 'create' : 'update', 'product', pid, name);
