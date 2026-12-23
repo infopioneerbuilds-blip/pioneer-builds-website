@@ -223,46 +223,71 @@ function cartLine(item, en) {
 
 // ---- Product options (Size, Colour ...) as radio buttons ----
 const optKey = (s) => String(s).trim().toLowerCase();
-// One group per option name. Variations typed in by hand (no option name) become a single "Option" list.
-function optionGroups(p) {
+const attrOf = (v, key) => ((v.attrs || []).find(([k]) => optKey(k) === key) || [])[1];
+// What to show for a product's variations: one group per option name (Size, Colour ...).
+//  - combined variations ("4 / Grey"): only the combinations that exist can be picked
+//  - separate variations (sizes saved on their own, colours on their own): one pick from each group
+//  - typed by hand with no option name: a single "Option" list
+function optionSet(p) {
   const vs = p.variants || [];
-  if (!vs.length) return [];
-  const names = (v) => (v.attrs || []).map(([k]) => optKey(k)).sort().join('|');
-  if (!vs[0].attrs?.length || vs.some((v) => names(v) !== names(vs[0]))) return [{ label: 'Option', key: null, values: vs.map((v) => v.name) }];
-  return vs[0].attrs.map(([label]) => ({ label, key: optKey(label),
-    values: [...new Set(vs.map((v) => v.attrs.find(([k]) => optKey(k) === optKey(label))[1]))] }));
+  const flat = { pool: vs, independent: false, groups: vs.length ? [{ label: 'Option', key: null, values: vs.map((v) => v.name) }] : [] };
+  if (!vs.length || vs.some((v) => !v.attrs?.length)) return flat;
+  const labels = new Map(vs.flatMap((v) => v.attrs.map(([k]) => [optKey(k), k])));
+  const full = vs.filter((v) => v.attrs.length === labels.size);
+  const independent = !full.length && vs.every((v) => v.attrs.length === 1);
+  if (!full.length && !independent) return flat;
+  const pool = full.length ? full : vs;
+  return { pool, independent, groups: [...labels].map(([key, label]) => ({ key, label,
+    values: [...new Set(pool.map((v) => attrOf(v, key)).filter((x) => x !== undefined))] })) };
 }
-const valueOf = (v, g) => (g.key === null ? v.name : (v.attrs.find(([k]) => optKey(k) === g.key) || [])[1]);
-const chosen = {};   // productId -> chosen variation name (kept while the page re-draws)
-const currentVariant = (p) => p.variants.find((v) => v.name === chosen[p.id]) || p.variants[0];
+const valueOf = (v, g) => (g.key === null ? v.name : attrOf(v, g.key));
+const chosen = {};   // productId -> picked values, one per group (kept while the page re-draws)
+function currentPicks(p, set) {
+  const first = set.independent ? set.groups.map((g) => g.values[0]) : set.groups.map((g) => valueOf(set.pool[0], g));
+  return chosen[p.id]?.length === first.length ? chosen[p.id] : first;
+}
+// The variation that the current picks stand for (for separate groups: the picks put together).
+function currentVariant(p) {
+  const set = optionSet(p), picks = currentPicks(p, set);
+  if (!set.independent) return set.pool.find((v) => set.groups.every((g, i) => valueOf(v, g) === picks[i])) || set.pool[0];
+  const parts = set.groups.map((g, i) => set.pool.find((v) => valueOf(v, g) === picks[i])).filter(Boolean);
+  const rank = ['in_stock', 'on_request', 'out_of_stock'];
+  return { name: parts.map((v) => v.name).join(' / '), image: parts.map((v) => v.image).filter(Boolean).pop(),
+    availability: parts.map((v) => v.availability).sort((x, y) => rank.indexOf(y) - rank.indexOf(x))[0] };
+}
 const availabilityNote = (v) => (v.availability === 'out_of_stock' ? tr('(out of stock)') : v.availability === 'on_request' ? tr('(on request)') : '');
 
 function renderOptions(p, prefix = '') {
-  const groups = optionGroups(p);
-  if (!groups.length) return '';
-  const cur = currentVariant(p);
+  const set = optionSet(p);
+  if (!set.groups.length) return '';
+  const picks = currentPicks(p, set);
   return `<div class="opts" data-opts="${p.id}">
-    ${groups.map((g, i) => `<div class="opt-row" role="radiogroup" aria-label="${g.label}"><span class="opt-name">${tr(g.label)}:</span>
-      <span class="opt-values">${g.values.map((val) => `<label class="opt"><input type="radio" name="${prefix}opt-${p.id}-${i}" data-group="${i}" value="${val}" ${valueOf(cur, g) === val ? 'checked' : ''} onchange="onProductOption('${p.id}', this)"><span>${val}</span></label>`).join('')}</span></div>`).join('')}
-    <div class="opt-note">${availabilityNote(cur)}</div></div>`;
+    ${set.groups.map((g, i) => `<div class="opt-row" role="radiogroup" aria-label="${g.label}"><span class="opt-name">${tr(g.label)}:</span>
+      <span class="opt-values">${g.values.map((val) => `<label class="opt"><input type="radio" name="${prefix}opt-${p.id}-${i}" data-group="${i}" value="${val}" ${picks[i] === val ? 'checked' : ''} onchange="onProductOption('${p.id}', this)"><span>${val}</span></label>`).join('')}</span></div>`).join('')}
+    <div class="opt-note">${availabilityNote(currentVariant(p))}</div></div>`;
 }
 
 window.onProductOption = function(productId, input) {
   const p = PRODUCTS.find((x) => x.id === productId);
   if (!p) return;
   const box = input.closest('.opts');
-  const groups = optionGroups(p);
-  const picks = groups.map((g, i) => box.querySelector(`input[data-group="${i}"]:checked`)?.value);
+  const set = optionSet(p);
   const changed = +input.dataset.group;
-  // If that exact combination is not sold, move to the closest one that has the value just clicked.
-  const score = (v) => groups.reduce((n, g, i) => n + (valueOf(v, g) === picks[i] ? 1 : 0), 0);
-  const v = p.variants.filter((x) => valueOf(x, groups[changed]) === picks[changed]).sort((a, b) => score(b) - score(a))[0];
-  if (!v) return;
-  chosen[p.id] = v.name;
-  groups.forEach((g, i) => box.querySelectorAll(`input[data-group="${i}"]`).forEach((r) => { r.checked = r.value === valueOf(v, g); }));
-  box.querySelector('.opt-note').textContent = availabilityNote(v);
+  let picks = set.groups.map((g, i) => box.querySelector(`input[data-group="${i}"]:checked`)?.value);
+  if (!set.independent) {
+    // If that exact combination is not sold, move to the closest one that has the value just clicked.
+    const score = (v) => set.groups.reduce((n, g, i) => n + (valueOf(v, g) === picks[i] ? 1 : 0), 0);
+    const v = set.pool.filter((x) => valueOf(x, set.groups[changed]) === picks[changed]).sort((a, b) => score(b) - score(a))[0];
+    if (!v) return;
+    picks = set.groups.map((g) => valueOf(v, g));
+    set.groups.forEach((g, i) => box.querySelectorAll(`input[data-group="${i}"]`).forEach((r) => { r.checked = r.value === picks[i]; }));
+  }
+  chosen[p.id] = picks;
+  const now = currentVariant(p);
+  box.querySelector('.opt-note').textContent = availabilityNote(now);
   const main = document.getElementById('pp-main');
-  if (v.image && main && box.closest('.pp-info')) main.src = v.image;
+  const image = set.independent ? (set.pool.find((v) => valueOf(v, set.groups[changed]) === picks[changed])?.image) : now.image;
+  if (image && main && box.closest('.pp-info')) main.src = image;
 };
 
 function saveCart() {

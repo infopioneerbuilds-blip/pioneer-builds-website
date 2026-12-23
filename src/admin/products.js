@@ -185,7 +185,7 @@ export async function productForm(root, id) {
     <div class="card"><h2>Photos <small class="muted">(first photo is the main one; images are resized and converted to WebP automatically)</small></h2><div class="photos" id="photos"></div></div>
     <div class="card"><h2>Specifications</h2><div id="specs"></div><button class="btn sm" id="addspec">+ Add row</button>
       <h3>Technical data sheet (PDF)</h3><div class="row auto"><span id="tdsname" class="muted"></span><input type="file" id="tds" accept="application/pdf" style="width:auto"><button class="btn sm dng" id="tdsrm">Remove</button></div></div>
-    <div class="card"><h2>Variations</h2><p class="muted">Tick an option list (for example Size), then click the values this product comes in. Each one appears below. <b>Press Save</b> to show them on the website.</p>
+    <div class="card"><h2>Variations</h2><p class="muted">Tick an option list (for example Size), then click the values this product comes in. If you tick two lists (for example Size and Colour), every combination appears below. <b>Press Save</b> to show them on the website.</p>
       <div id="vbuild"></div><div id="vtable"></div></div>
     <div class="card"><h2>SEO</h2><div class="grid2">
       <label class="f"><span>URL slug</span><input id="slug" value="${esc(prod.slug || '')}"></label><span></span>
@@ -280,19 +280,24 @@ export async function productForm(root, id) {
   const picked = {};   // typeName -> Set(values)
   const attrNames = new Set(state.variants.flatMap((v) => Object.keys(v.attributes || {})));
   types.filter((t) => attrNames.has(t.name)).forEach((t) => (picked[t.name] = new Set(state.variants.map((v) => v.attributes?.[t.name]).filter(Boolean))));
-  // The rows follow the ticked values straight away; there is no separate "generate" step to forget.
+  // The rows are every combination of the ticked values (Size x Colour ...), rebuilt as you click.
+  const dropped = {};   // saved rows taken out by un-ticking, so ticking again brings them back with their SKU/price/photo
   const syncVars = () => {
     const axes = Object.entries(picked).filter(([, set]) => set.size).map(([k, set]) => [k, [...set]]);
     let combos = axes.length ? [{}] : [];
     axes.forEach(([k, vals]) => { combos = combos.flatMap((c) => vals.map((v) => ({ ...c, [k]: v }))); });
-    const nameOf = (attrs) => Object.values(attrs).join(' / ');
-    const wanted = new Set(combos.map(nameOf));
-    // Drop unsaved rows that no longer match. Saved rows (they may hold SKU, price, photo) are only removed with their ✕.
-    state.variants = state.variants.filter((v) => v.id || !Object.keys(v.attributes || {}).length || wanted.has(v.name));
-    combos.forEach((attrs) => {
-      const name = nameOf(attrs);
-      if (!state.variants.some((v) => v.name === name)) state.variants.push({ name, sku: '', attributes: attrs, image_url: '', availability: 'in_stock', price: '', is_active: true });
+    const listed = state.variants.filter((v) => Object.keys(v.attributes || {}).length);
+    const byHand = state.variants.filter((v) => !Object.keys(v.attributes || {}).length);
+    const rows = combos.map((attrs) => {
+      const name = Object.values(attrs).join(' / ');
+      const old = listed.find((v) => v.name === name) || dropped[name];
+      if (old) { if (old.id) state.removed = state.removed.filter((x) => x !== old.id); return old; }
+      // A new combination takes price, photo and stock from the row it grew out of (for example "4" -> "4 / Grey").
+      const from = listed.find((v) => Object.entries(v.attributes).every(([k, val]) => attrs[k] === val));
+      return { name, sku: '', attributes: attrs, image_url: from?.image_url || '', availability: from?.availability || 'in_stock', price: from?.price ?? '', is_active: from ? from.is_active !== false : true };
     });
+    listed.filter((v) => v.id && !rows.includes(v)).forEach((v) => { dropped[v.name] = v; state.removed.push(v.id); });
+    state.variants = [...rows, ...byHand];
     drawVars();
   };
   const drawBuild = () => {
