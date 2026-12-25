@@ -3866,3 +3866,10 @@ html[dir="rtl"] .arch-progress-bar { direction: ltr; }
 @media (max-width: 360px) { .cx-ico { flex-basis: 44px; height: 44px; } }
 [dir="rtl"] .section-title, [dir="rtl"] h1, [dir="rtl"] h2 { line-height: 1.4 !important; }
 [dir="rtl"] .welcome-stat-num { line-height: 1.3; margin-bottom: 4px; }
+
+/* Product page on wide screens: the photos stay beside the text while the description scrolls. */
+@media (min-width: 821px) {
+  .pp-gallery { position: sticky; top: 100px; }
+  .pp-main-wrap { max-height: calc(100vh - 220px); width: 100%; }
+}
+.pp-desc h1, .pp-desc h2, .pp-desc h3, .pp-desc h4 { font-size: 20px; line-height: 1.3; letter-spacing: 0; margin: 22px 0 8px; color: var(--color-text-main); }
